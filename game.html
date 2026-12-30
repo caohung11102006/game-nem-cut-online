@@ -1,0 +1,1580 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bước 1: Nhân vật và nhặt vật</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
+    #crosshair {
+      position: fixed; top: 50%; left: 50%;
+      width: 8px; height: 8px; margin: -4px 0 0 -4px;
+      background: #fff; border-radius: 50%;
+      box-shadow: 0 0 3px #000; pointer-events: none;
+    }
+    #hint {
+      position: fixed; top: calc(50% + 30px); left: 50%;
+      transform: translateX(-50%);
+      display: none; align-items: center; gap: 8px;
+      color: #fff; background: rgba(0,0,0,0.6);
+      padding: 6px 12px; border-radius: 6px; font-size: 16px;
+      pointer-events: none; white-space: nowrap;
+    }
+    #hint .key {
+      display: inline-block; min-width: 26px; padding: 2px 8px;
+      text-align: center; font-weight: bold;
+      background: #fff; color: #000; border-radius: 4px;
+    }
+    #info {
+      position: fixed; top: 10px; left: 10px;
+      color: #fff; background: rgba(0,0,0,0.5);
+      padding: 8px 12px; border-radius: 6px; font-size: 14px; line-height: 1.6;
+    }
+    #start {
+      position: fixed; inset: 0; display: flex;
+      align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.6); color: #fff; font-size: 22px; cursor: pointer;
+    }
+    #powerWrap {
+      position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%);
+      width: 280px; height: 22px; display: none;
+      background: rgba(0,0,0,0.55); border: 2px solid #fff; border-radius: 11px;
+      overflow: hidden; pointer-events: none;
+    }
+    #powerFill {
+      height: 100%; width: 0%;
+      background: linear-gradient(90deg, #22c55e, #eab308, #ef4444);
+    }
+    #powerLabel {
+      position: fixed; bottom: 68px; left: 50%; transform: translateX(-50%);
+      color: #fff; font-size: 14px; display: none; pointer-events: none;
+      text-shadow: 0 0 3px #000;
+    }
+    #gameover {
+      position: fixed; inset: 0; display: none; flex-direction: column;
+      align-items: center; justify-content: center;
+      background: rgba(0,0,0,0.7); color: #ff6b6b;
+      font-size: 40px; font-weight: bold; text-align: center;
+    }
+    #gameover .sub { font-size: 18px; color: #fff; margin-top: 16px; font-weight: normal; }
+    #hpWrap {
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      width: 420px; color: #fff; font-size: 14px; text-shadow: 0 0 3px #000;
+    }
+    .hp { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
+    .hp span { width: 36px; }
+    .bar {
+      flex: 1; height: 16px; background: rgba(0,0,0,0.5);
+      border: 2px solid #fff; border-radius: 8px; overflow: hidden;
+    }
+    .fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ef4444, #22c55e); }
+  </style>
+</head>
+<body>
+  <div id="info">
+    WASD: đi lại | Chuột: nhìn xung quanh | ESC: thoát chuột<br>
+    Đứng gần cục cứt, nhìn vào nó, khi có gợi ý thì bấm <b>E</b> để nhặt<br>
+    <b>V</b>: đổi góc nhìn (hiện tại: <span id="view">thứ nhất</span>)<br>
+    Đang cầm cục cứt: <b>giữ chuột trái</b> để nạp lực, <b>thả ra</b> để ném<br>
+    Cục cứt khu vực bạn: <span id="count">0</span> &nbsp;|&nbsp; khu vực máy: <span id="botcount">0</span><br>
+    Ném cục cứt <b>trúng người</b> đối phương để trừ máu (mỗi người 200 máu)<br>
+    Đã dọn bằng hót: <span id="cleaned">0</span><br>
+    <b>Q</b>: cầm / bỏ hót (đang cầm hót, bấm <b>E</b> gần cục cứt để dọn)
+  </div>
+  <div id="crosshair"></div>
+  <div id="hint"><span class="key">E</span><span id="hintText">Nhặt</span></div>
+  <div id="powerLabel">Lực ném</div>
+  <div id="powerWrap"><div id="powerFill"></div></div>
+  <div id="hpWrap">
+    <div class="hp"><span>Bạn</span><div class="bar"><div id="hpPlayer" class="fill"></div></div></div>
+    <div class="hp"><span>Máy</span><div class="bar"><div id="hpBot" class="fill"></div></div></div>
+  </div>
+  <div id="gameover"><div id="goTitle">KHU VỰC ĐÃ ĐẦY!<br>BẠN THUA</div><div class="sub">Bấm R để chơi lại</div></div>
+  <div id="start">Bấm vào đây để bắt đầu</div>
+
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+  </script>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // ===== Thông số có thể chỉnh =====
+    const PICK_DISTANCE = 2.0;
+    const LIMIT = 9;
+    const SPAWN_INTERVAL = 3000;
+    const DROP_HEIGHT = 3;
+    const GRAVITY = 9.8;
+    const JUMP_SPEED = 4.6;      // lực nhảy (m/giây), nhảy cao khoảng 1 mét
+    const POOP_SCALE = 0.35;
+    const MAX_HP = 200;          // máu tối đa của mỗi người
+    const MAX_POOPS = 10;
+    const EYE_HEIGHT = 1.6;
+    const VIEW_NAMES = ['thứ nhất', 'thứ ba', 'từ trên xuống', 'nhìn mặt'];
+
+    const POOP_TYPES = [
+      { name: 'nâu',     tint: 0xffffff, scale: 1.0,  weight: 50, stainColor: 0x3d2614, stainSize: 0.45, damage: 10 },
+      { name: 'nâu đậm', tint: 0xe0c09a, scale: 1.25, weight: 30, stainColor: 0x4a2f18, stainSize: 0.55, damage: 15 },
+      { name: 'đen',     tint: 0x3a3430, scale: 1.5,  weight: 20, stainColor: 0x1a120b, stainSize: 0.65, damage: 18 },
+    ];
+
+    // ===== 1. Cảnh, camera, ánh sáng và bóng đổ =====
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+
+    const camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.05, 100);
+    scene.add(camera);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    document.body.appendChild(renderer.domElement);
+
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.9));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.2);
+    sun.position.set(5, 10, 4);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.camera.left = -12;
+    sun.shadow.camera.right = 12;
+    sun.shadow.camera.top = 12;
+    sun.shadow.camera.bottom = -12;
+    sun.shadow.camera.near = 1;
+    sun.shadow.camera.far = 40;
+    sun.shadow.bias = -0.0005;
+    scene.add(sun);
+
+    // ===== 2. Noise procedural cho nền đất =====
+    function makeFbmField(size, baseCells, octaves) {
+      const out = new Float32Array(size * size);
+      let amp = 1, total = 0;
+      for (let o = 0; o < octaves; o++) {
+        const cells = baseCells * Math.pow(2, o);
+        const lattice = new Float32Array(cells * cells);
+        for (let i = 0; i < lattice.length; i++) lattice[i] = Math.random();
+        for (let y = 0; y < size; y++) {
+          for (let x = 0; x < size; x++) {
+            const fx = (x / size) * cells, fy = (y / size) * cells;
+            const x0 = Math.floor(fx), y0 = Math.floor(fy);
+            const tx = fx - x0, ty = fy - y0;
+            const sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+            const xi = x0 % cells, yi = y0 % cells;
+            const x1 = (x0 + 1) % cells, y1 = (y0 + 1) % cells;
+            const a = lattice[yi * cells + xi], b = lattice[yi * cells + x1];
+            const c = lattice[y1 * cells + xi], d = lattice[y1 * cells + x1];
+            const top = a + (b - a) * sx;
+            const bottom = c + (d - c) * sx;
+            out[y * size + x] += (top + (bottom - top) * sy) * amp;
+          }
+        }
+        total += amp;
+        amp *= 0.5;
+      }
+      for (let i = 0; i < out.length; i++) out[i] /= total;
+      return out;
+    }
+
+    function makeGroundTextures(size) {
+      const h = makeFbmField(size, 4, 5);
+      const colorC = document.createElement('canvas');
+      const roughC = document.createElement('canvas');
+      const heightC = document.createElement('canvas');
+      colorC.width = colorC.height = roughC.width = roughC.height = heightC.width = heightC.height = size;
+      const cCtx = colorC.getContext('2d');
+      const rCtx = roughC.getContext('2d');
+      const hCtx = heightC.getContext('2d');
+      const cImg = cCtx.createImageData(size, size);
+      const rImg = rCtx.createImageData(size, size);
+      const hImg = hCtx.createImageData(size, size);
+
+      const dark = [88, 68, 48];
+      const light = [150, 126, 86];
+      for (let i = 0; i < size * size; i++) {
+        const t = h[i];
+        const speckle = (Math.random() - 0.5) * 0.12;
+        const k = Math.min(1, Math.max(0, (t - 0.35) / 0.3 + speckle));
+
+        cImg.data[i * 4]     = dark[0] + (light[0] - dark[0]) * k;
+        cImg.data[i * 4 + 1] = dark[1] + (light[1] - dark[1]) * k;
+        cImg.data[i * 4 + 2] = dark[2] + (light[2] - dark[2]) * k;
+        cImg.data[i * 4 + 3] = 255;
+
+        const rv = 170 + t * 85 - k * 40 + speckle * 60;
+        rImg.data[i * 4] = rImg.data[i * 4 + 1] = rImg.data[i * 4 + 2] = Math.min(255, Math.max(0, rv));
+        rImg.data[i * 4 + 3] = 255;
+
+        const hv = t * 255;
+        hImg.data[i * 4] = hImg.data[i * 4 + 1] = hImg.data[i * 4 + 2] = hv;
+        hImg.data[i * 4 + 3] = 255;
+      }
+      cCtx.putImageData(cImg, 0, 0);
+      rCtx.putImageData(rImg, 0, 0);
+      hCtx.putImageData(hImg, 0, 0);
+
+      const map = new THREE.CanvasTexture(colorC);
+      map.colorSpace = THREE.SRGBColorSpace;
+      const roughnessMap = new THREE.CanvasTexture(roughC);
+      const bumpMap = new THREE.CanvasTexture(heightC);
+      for (const t of [map, roughnessMap, bumpMap]) {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(3, 3);
+      }
+      return { map, roughnessMap, bumpMap };
+    }
+
+    // ===== 3. Khu vực: nền và tường =====
+    const groundTex = makeGroundTextures(512);
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(20, 20),
+      new THREE.MeshStandardMaterial({
+        map: groundTex.map,
+        roughness: 1,
+        roughnessMap: groundTex.roughnessMap,
+        bumpMap: groundTex.bumpMap,
+        bumpScale: 0.04,
+      })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xbbbbbb, roughness: 0.8 });
+    function addWall(x, z, w, d) {
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 2.5, d), wallMat);
+      wall.position.set(x, 1.25, z);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      scene.add(wall);
+    }
+    addWall(0, -10, 20, 0.4);
+    addWall(0, 10, 20, 0.4);
+    addWall(-10, 0, 0.4, 20);
+    addWall(10, 0, 0.4, 20);
+
+    // ===== 4. Hình học mượt: hàm hỗ trợ =====
+    // Tạo khối tròn xoay từ danh sách điểm [bán kính, độ cao] đi từ trên xuống dưới.
+    // Dùng đường cong spline để các đoạn chuyển tiếp mềm, không bị gấp góc.
+    function smoothLathe(profileTopToBottom, segments = 32, radial = 28) {
+      const pts = profileTopToBottom
+        .slice()
+        .reverse()
+        .map(([r, y]) => new THREE.Vector2(Math.max(0, r), y));
+      const curve = new THREE.SplineCurve(pts);
+      return new THREE.LatheGeometry(curve.getPoints(segments), radial);
+    }
+
+    // Chi tiết cứng: bo tròn đầu khối bằng hình cầu nhỏ ghép vào
+    function ball(radius, x, y, z, material, scale) {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(radius, 24, 18), material);
+      m.position.set(x, y, z);
+      if (scale) m.scale.set(scale[0], scale[1], scale[2]);
+      return m;
+    }
+
+    // ===== 5. Nhân vật Conan (phong cách poster, bề mặt mềm, có độ bóng và màu rõ) =====
+    // Dùng vật liệu vật lý (độ nhám, lớp bóng, lớp nhung) thay cho vật liệu toon cứng như nhựa
+    function extrudeShape(points, depth = 0.04, bevel = 0.008) {
+      const shape = new THREE.Shape();
+      points.forEach(([x, y], i) => (i === 0 ? shape.moveTo(x, y) : shape.lineTo(x, y)));
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, {
+        depth,
+        bevelEnabled: true,
+        bevelThickness: bevel,
+        bevelSize: bevel,
+        bevelSegments: 3,
+      });
+      geo.center();
+      return geo;
+    }
+
+    function part(geo, mat, x = 0, y = 0, z = 0) {
+      const m = new THREE.Mesh(geo, mat);
+      m.position.set(x, y, z);
+      return m;
+    }
+
+    // Texture khuôn mặt pixel art 64x64: mắt, mày, kính, mũi và miệng đều được vẽ sẵn
+    function createConanPixelFaceTexture() {
+      const size = 64;
+      const c = document.createElement('canvas');
+      c.width = size;
+      c.height = size;
+      const ctx = c.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+
+      const px = (x, y, w, h, color) => {
+        ctx.fillStyle = color;
+        ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+      };
+
+      const C = {
+        skin: '#f4c7a4',
+        shadow: '#d89b74',
+        blush: '#e59a84',
+        ink: '#151218',
+        hair: '#1b1d26',
+        white: '#ffffff',
+        iris: '#2b5ca8',
+        irisLight: '#73b9ff',
+        lens: 'rgba(210, 238, 255, 0.25)',
+        rim: '#2d3340',
+      };
+
+      px(0, 0, 64, 64, C.skin);
+      px(0, 36, 12, 28, C.shadow);
+      px(52, 36, 12, 28, C.shadow);
+      px(12, 54, 40, 10, C.shadow);
+      px(22, 59, 20, 5, '#c4835c');
+      px(10, 14, 44, 4, C.shadow);
+      px(14, 18, 12, 3, C.shadow);
+      px(36, 18, 14, 3, C.shadow);
+
+      // Lông mày xếch
+      for (let i = 0; i < 12; i++) px(13 + i, 20 + Math.floor(i * 0.35), 2, 2, C.ink);
+      for (let i = 0; i < 12; i++) px(50 - i, 20 + Math.floor(i * 0.35), 2, 2, C.ink);
+
+      // Mắt anime pixel
+      const drawPixelEye = (ox, isLeft) => {
+        px(ox, 26, 12, 2, C.ink);
+        px(ox + (isLeft ? 1 : 0), 25, 10, 1, C.ink);
+        px(ox + 1, 28, 10, 6, C.white);
+        px(ox + 2, 34, 8, 1, C.white);
+        px(ox + 2, 35, 8, 1, C.shadow);
+        const ix = isLeft ? ox + 4 : ox + 3;
+        px(ix, 28, 5, 6, C.iris);
+        px(ix + 1, 32, 3, 2, C.irisLight);
+        px(ix + 1, 29, 3, 3, C.ink);
+        px(ix, 28, 2, 2, C.white);
+      };
+      drawPixelEye(14, true);
+      drawPixelEye(38, false);
+
+      // Kính cận tròn mỏng
+      const drawPixelGlasses = (cx, cy) => {
+        px(cx - 6, cy - 5, 13, 11, C.lens);
+        px(cx - 5, cy - 7, 11, 1, C.rim);
+        px(cx - 5, cy + 7, 11, 1, C.rim);
+        px(cx - 7, cy - 5, 1, 11, C.rim);
+        px(cx + 7, cy - 5, 1, 11, C.rim);
+        px(cx - 6, cy - 6, 1, 1, C.rim);
+        px(cx + 6, cy - 6, 1, 1, C.rim);
+        px(cx - 6, cy + 6, 1, 1, C.rim);
+        px(cx + 6, cy + 6, 1, 1, C.rim);
+        px(cx - 4, cy - 4, 2, 1, 'rgba(255,255,255,0.65)');
+        px(cx - 3, cy - 3, 2, 1, 'rgba(255,255,255,0.65)');
+      };
+      drawPixelGlasses(20, 31);
+      drawPixelGlasses(44, 31);
+      px(28, 30, 8, 1, C.rim);
+      px(30, 29, 4, 1, C.rim);
+
+      // Mũi và miệng cười nửa
+      px(31, 37, 1, 4, C.ink);
+      px(32, 41, 2, 1, C.ink);
+      px(30, 41, 1, 1, C.shadow);
+      px(27, 48, 8, 1, C.ink);
+      px(35, 47, 3, 1, C.ink);
+      px(38, 46, 1, 1, C.ink);
+      px(30, 50, 4, 1, C.shadow);
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.generateMipmaps = false;
+      return tex;
+    }
+
+    function createConanCharacter() {
+      const conan = new THREE.Group();
+
+      const M = {
+        skin:    new THREE.MeshPhysicalMaterial({ color: 0xf5c9a6, roughness: 0.5, sheen: 0.25, sheenColor: new THREE.Color(0xffe2cc), sheenRoughness: 0.5 }),
+        hair:    new THREE.MeshPhysicalMaterial({ color: 0x1b1d26, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.2 }),
+        coat:    new THREE.MeshPhysicalMaterial({ color: 0x1f56b0, roughness: 0.6, sheen: 0.6, sheenColor: new THREE.Color(0x6aa0ff), sheenRoughness: 0.4, clearcoat: 0.2 }),
+        shirt:   new THREE.MeshPhysicalMaterial({ color: 0xf4f7fb, roughness: 0.7, sheen: 0.4, sheenColor: new THREE.Color(0xffffff) }),
+        bow:     new THREE.MeshPhysicalMaterial({ color: 0xd3202a, roughness: 0.35, clearcoat: 0.5, clearcoatRoughness: 0.25 }),
+        shorts:  new THREE.MeshPhysicalMaterial({ color: 0xcfd6e2, roughness: 0.75, sheen: 0.5, sheenColor: new THREE.Color(0xffffff) }),
+        iris:    new THREE.MeshPhysicalMaterial({ color: 0x2f6fc4, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.1 }),
+        eyeWhite:new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.15, clearcoat: 1 }),
+        ink:     new THREE.MeshPhysicalMaterial({ color: 0x171316, roughness: 0.3, clearcoat: 0.4 }),
+        shoe:    new THREE.MeshPhysicalMaterial({ color: 0xc81f25, roughness: 0.4, clearcoat: 0.6, clearcoatRoughness: 0.25 }),
+        sole:    new THREE.MeshPhysicalMaterial({ color: 0xf4f4f4, roughness: 0.55 }),
+        frame:   new THREE.MeshStandardMaterial({ color: 0x1a1a1f, roughness: 0.25, metalness: 0.6 }),
+        lens:    new THREE.MeshPhysicalMaterial({ color: 0xdff6ff, transparent: true, opacity: 0.25, roughness: 0.05, clearcoat: 1 }),
+        gold:    new THREE.MeshStandardMaterial({ color: 0xf2c14e, roughness: 0.25, metalness: 0.7 }),
+        silver:  new THREE.MeshStandardMaterial({ color: 0xd6dbe3, roughness: 0.18, metalness: 0.9 }),
+      };
+
+      // --- Đầu: khuôn mặt tròn, cằm thon nhẹ kiểu V ---
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.38, 0);
+
+      const headGeo = smoothLathe([
+        [0, 0.33], [0.12, 0.31], [0.22, 0.25], [0.29, 0.14], [0.31, 0.02],
+        [0.28, -0.1], [0.2, -0.22], [0.12, -0.31], [0, -0.34],
+      ], 48, 56);
+      const hp = headGeo.attributes.position;
+      for (let i = 0; i < hp.count; i++) {
+        const x = hp.getX(i), y = hp.getY(i), z = hp.getZ(i);
+        const t = y < -0.04 ? Math.min(1, (-y - 0.04) / 0.28) : 0;
+        hp.setXYZ(i, x * (1 - t * 0.2), y, z * (1 - t * 0.1) * 0.94);
+      }
+      headGeo.computeVertexNormals();
+      headGroup.add(part(headGeo, M.skin));
+
+      // Tai
+      [-1, 1].forEach((s) => {
+        const ear = part(new THREE.SphereGeometry(0.055, 20, 16), M.skin, s * 0.29, -0.02, -0.01);
+        ear.scale.set(0.5, 1.1, 0.8);
+        headGroup.add(ear);
+      });
+
+      // Tóc: chỏm tròn ôm đầu
+      const hairCap = part(new THREE.SphereGeometry(0.322, 48, 32, 0, Math.PI * 2, 0, 1.15), M.hair, 0, 0.03, -0.02);
+      hairCap.scale.set(0.97, 1.0, 0.95);
+      hairCap.rotation.x = -0.12;
+      headGroup.add(hairCap);
+
+      // Mái tóc: các lọn nhọn mềm (đã bo cạnh)
+      const bangsData = [
+        { pos: [-0.13, 0.11, 0.24], rot: [0.15, 0.25, -0.45] },
+        { pos: [-0.03, 0.10, 0.27], rot: [0.1, 0.1, -0.22] },
+        { pos: [0.08, 0.11, 0.26], rot: [0.12, -0.15, 0.24] },
+        { pos: [0.18, 0.09, 0.21], rot: [0.1, -0.35, 0.42] },
+      ];
+      bangsData.forEach((b) => {
+        const spike = part(extrudeShape([[-0.04, 0.08], [0.05, 0.08], [0.01, -0.16]], 0.03), M.hair);
+        spike.position.set(...b.pos);
+        spike.rotation.set(...b.rot);
+        headGroup.add(spike);
+      });
+
+      // Chỏm tóc vểnh đỉnh đầu và chùm tóc xòe bên trái (đặc trưng Conan)
+      [[-0.12, 0.3, -0.12, 0.2], [0.14, 0.27, -0.14, -0.4]].forEach(([x, y, z, rz]) => {
+        const spikeBack = part(extrudeShape([[-0.035, 0], [0.04, 0.2], [0.05, 0.03], [0.02, -0.02]], 0.03), M.hair, x, y, z);
+        spikeBack.rotation.set(-0.5, 0, rz);
+        headGroup.add(spikeBack);
+      });
+
+      const ahoge = part(extrudeShape([[-0.03, 0], [0.06, 0.24], [0.09, 0.06], [0.04, -0.02]], 0.035), M.hair, -0.02, 0.36, -0.02);
+      ahoge.rotation.z = 0.28;
+      headGroup.add(ahoge);
+
+      const sideFlair = part(extrudeShape([
+        [0, 0], [-0.34, 0.14], [-0.18, 0.02], [-0.38, -0.06], [-0.14, -0.14], [0.04, -0.05],
+      ], 0.045), M.hair, -0.27, 0.14, 0.03);
+      sideFlair.rotation.y = 0.35;
+      headGroup.add(sideFlair);
+
+      // Mặt: lớp vỏ mặt trước mang texture pixel (mắt, mày, kính, mũi, miệng đã vẽ sẵn)
+      const faceShellGeo = new THREE.SphereGeometry(
+        0.318, 40, 32,
+        Math.PI * 0.17, Math.PI * 0.66,
+        Math.PI * 0.22, Math.PI * 0.64
+      );
+      faceShellGeo.scale(1, 1.03, 0.94);
+      const fp = faceShellGeo.attributes.position;
+      for (let i = 0; i < fp.count; i++) {
+        const x = fp.getX(i), y = fp.getY(i), z = fp.getZ(i);
+        const t = y < -0.04 ? Math.min(1, (-y - 0.04) / 0.28) : 0;
+        fp.setXYZ(i, x * (1 - t * 0.2), y, z * (1 - t * 0.1));
+      }
+      faceShellGeo.computeVertexNormals();
+      const faceMat = new THREE.MeshStandardMaterial({
+        map: createConanPixelFaceTexture(),
+        roughness: 0.55,
+        metalness: 0,
+      });
+      headGroup.add(part(faceShellGeo, faceMat));
+
+      conan.add(headGroup);
+
+      // --- Cổ ---
+      conan.add(part(smoothLathe([
+        [0, 0.02], [0.05, 0.02], [0.056, -0.05], [0.05, -0.15], [0, -0.2],
+      ], 20, 20), M.skin, 0, 1.2, 0));
+
+      // --- Thân: vest xanh, sơ mi trắng, ve áo, nơ đỏ, quần short ---
+      const torsoGroup = new THREE.Group();
+      torsoGroup.position.set(0, 0.85, 0);
+
+      const torsoGeo = smoothLathe([
+        [0, 0.29], [0.12, 0.28], [0.19, 0.24], [0.2, 0.17], [0.165, 0.08],
+        [0.15, 0.0], [0.165, -0.09], [0.18, -0.17], [0.16, -0.26], [0, -0.27],
+      ], 40, 40);
+      torsoGeo.scale(1.12, 1, 0.74);
+      torsoGroup.add(part(torsoGeo, M.coat));
+
+      torsoGroup.add(part(extrudeShape([[-0.08, 0.22], [0.08, 0.22], [0, -0.06]], 0.03), M.shirt, 0, 0.13, 0.17));
+
+      [-1, 1].forEach((s) => {
+        const lapel = part(extrudeShape([[0, 0.14], [s * 0.11, 0.06], [s * 0.05, -0.14]], 0.03), M.coat, s * 0.04, 0.12, 0.175);
+        torsoGroup.add(lapel);
+      });
+
+      [-0.02, -0.12].forEach((y) => {
+        torsoGroup.add(part(new THREE.SphereGeometry(0.014, 14, 12), M.gold, 0, y, 0.13));
+      });
+
+      const bowGroup = new THREE.Group();
+      bowGroup.position.set(0, 0.2, 0.2);
+      [-1, 1].forEach((s) => {
+        bowGroup.add(part(extrudeShape([[0, 0], [s * 0.13, 0.06], [s * 0.12, -0.065]], 0.03), M.bow));
+      });
+      bowGroup.add(part(new THREE.SphereGeometry(0.026, 16, 12), M.bow));
+      torsoGroup.add(bowGroup);
+
+      const shortsGeo = smoothLathe([
+        [0.19, 0], [0.2, -0.1], [0.185, -0.2], [0.165, -0.26],
+      ], 24, 32);
+      shortsGeo.scale(1.1, 1, 0.74);
+      torsoGroup.add(part(shortsGeo, M.shorts, 0, -0.02, 0));
+
+      conan.add(torsoGroup);
+
+      // --- Hai tay: tay áo vest, cổ tay sơ mi, cẳng tay da, bàn tay thon ---
+      const arms = {};
+      [-1, 1].forEach((s) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(s * 0.25, 1.04, 0);
+
+        pivot.add(part(new THREE.SphereGeometry(0.068, 24, 18), M.coat));
+        pivot.add(part(new THREE.CapsuleGeometry(0.062, 0.18, 10, 20), M.coat, 0, -0.15, 0));
+        pivot.add(part(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 20), M.shirt, 0, -0.27, 0));
+        pivot.add(part(new THREE.CapsuleGeometry(0.046, 0.14, 10, 20), M.skin, 0, -0.36, 0));
+
+        const hand = part(new THREE.SphereGeometry(0.055, 20, 16), M.skin, 0, -0.52, 0.01);
+        hand.scale.set(0.85, 1.2, 0.6);
+        pivot.add(hand);
+
+        if (s === 1) {
+          // Đồng hồ bạc ở cổ tay trái
+          const watch = part(new THREE.TorusGeometry(0.047, 0.011, 14, 32), M.silver, 0, -0.38, 0);
+          watch.rotation.x = Math.PI / 2;
+          pivot.add(watch);
+        }
+
+        // Điểm cầm vật ở bàn tay phải
+        const grip = new THREE.Object3D();
+        grip.position.set(0, -0.55, 0.04);
+        pivot.add(grip);
+
+        pivot.rotation.z = s * 0.12;
+        conan.add(pivot);
+        arms[s === -1 ? 'right' : 'left'] = pivot;
+        if (s === -1) arms.rightGrip = grip;
+      });
+
+      // --- Hai chân: da, tất trắng, giày đỏ đế trắng ---
+      const legs = {};
+      [-1, 1].forEach((s) => {
+        const pivot = new THREE.Group();
+        pivot.position.set(s * 0.11, 0.6, 0);
+
+        pivot.add(part(smoothLathe([
+          [0, 0.02], [0.085, 0.02], [0.08, -0.1], [0.066, -0.2], [0.06, -0.26],
+        ], 24, 24), M.skin));
+        pivot.add(part(smoothLathe([
+          [0.06, -0.26], [0.068, -0.33], [0.052, -0.4], [0.042, -0.46], [0, -0.48],
+        ], 24, 24), M.skin));
+        pivot.add(part(smoothLathe([
+          [0.05, -0.38], [0.052, -0.42], [0.048, -0.46], [0, -0.47],
+        ], 16, 18), M.shirt));
+
+        const shoe = part(new THREE.SphereGeometry(0.1, 28, 20), M.shoe, 0, -0.5, 0.05);
+        shoe.scale.set(0.72, 0.5, 1.5);
+        pivot.add(shoe);
+
+        const sole = part(new THREE.SphereGeometry(0.1, 28, 12), M.sole, 0, -0.545, 0.05);
+        sole.scale.set(0.74, 0.12, 1.55);
+        pivot.add(sole);
+
+        conan.add(pivot);
+        legs[s === -1 ? 'right' : 'left'] = pivot;
+      });
+
+      // Bật bóng đổ cho mọi phần của nhân vật
+      conan.traverse((o) => {
+        if (o.isMesh) {
+          o.castShadow = true;
+          o.receiveShadow = true;
+        }
+      });
+
+      return {
+        mesh: conan,
+        rig: {
+          head: headGroup,
+          rightArm: arms.right,
+          leftArm: arms.left,
+          rightGrip: arms.rightGrip,
+          rightLeg: legs.right,
+          leftLeg: legs.left,
+        },
+      };
+    }
+
+    const conan = createConanCharacter();
+    scene.add(conan.mesh);
+    const rig = conan.rig;
+
+    // ===== 6. Điều khiển chuột và bàn phím =====
+    const playerPos = new THREE.Vector3(3, 0, 0);
+    let playerVelY = 0;                       // vận tốc theo phương thẳng đứng
+    let onGround = true;
+    const playerMomentum = new THREE.Vector3(); // vận tốc đi bộ theo phương ngang
+    let yaw = 0;
+    let pitch = 0;
+    let viewMode = 0;
+
+    const keys = {};
+    const startEl = document.getElementById('start');
+    const countEl = document.getElementById('count');
+    const hintEl = document.getElementById('hint');
+    const hintTextEl = document.getElementById('hintText');
+    const viewEl = document.getElementById('view');
+
+    startEl.addEventListener('click', () => document.body.requestPointerLock());
+    document.addEventListener('pointerlockchange', () => {
+      startEl.style.display = document.pointerLockElement ? 'none' : 'flex';
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== document.body) return;
+      yaw -= e.movementX * 0.002;
+      pitch -= e.movementY * 0.002;
+      pitch = Math.max(-1.5, Math.min(1.5, pitch));
+    });
+
+    document.addEventListener('keydown', (e) => {
+      keys[e.code] = true;
+      if (e.repeat) return;
+      if (e.code === 'KeyE') togglePick();
+      if (e.code === 'KeyQ') toggleShovel();
+      if (e.code === 'KeyR' && gameOver) restartGame();
+      if (e.code === 'Space') {
+        e.preventDefault();
+        if (onGround) {
+          playerVelY = JUMP_SPEED;
+          onGround = false;
+        }
+      }
+      if (e.code === 'KeyV') {
+        viewMode = (viewMode + 1) % VIEW_NAMES.length;
+        viewEl.textContent = VIEW_NAMES[viewMode];
+      }
+    });
+    document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    function flatForward() { return new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)); }
+    function flatRight() { return new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)); }
+    function aimDirection() {
+      return new THREE.Vector3(
+        -Math.sin(yaw) * Math.cos(pitch),
+        Math.sin(pitch),
+        -Math.cos(yaw) * Math.cos(pitch)
+      );
+    }
+
+    function updateCamera() {
+      const eye = playerPos.clone().add(new THREE.Vector3(0, EYE_HEIGHT, 0));
+      const aim = aimDirection();
+      if (viewMode === 0) {
+        camera.position.copy(eye);
+        camera.rotation.set(pitch, yaw, 0, 'YXZ');
+      } else if (viewMode === 1) {
+        const back = flatForward().multiplyScalar(-3);
+        camera.position.copy(eye).add(back).add(new THREE.Vector3(0, 0.6, 0));
+        camera.lookAt(eye.clone().add(aim.clone().multiplyScalar(5)));
+      } else if (viewMode === 2) {
+        camera.position.set(playerPos.x, 14, playerPos.z + 0.01);
+        camera.lookAt(playerPos.x, 0, playerPos.z);
+      } else {
+        // Nhìn mặt: đứng trước mặt nhân vật, quay lại nhìn vào mặt
+        camera.position.copy(eye).add(flatForward().multiplyScalar(2.2)).add(new THREE.Vector3(0, 0.1, 0));
+        camera.lookAt(eye);
+      }
+    }
+
+    // ===== 7. Vật liệu cục cứt =====
+    function makePoopColorTexture() {
+      const size = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#4a2e1b';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 4500; i++) {
+        const x = Math.random() * size, y = Math.random() * size;
+        const r = 1 + Math.random() * 9;
+        const pick = Math.random();
+        if (pick < 0.45) ctx.fillStyle = 'rgba(58, 34, 18, 0.22)';
+        else if (pick < 0.85) ctx.fillStyle = 'rgba(112, 76, 42, 0.16)';
+        else ctx.fillStyle = 'rgba(145, 118, 72, 0.12)';
+        ctx.beginPath();
+        ctx.ellipse(x, y, r * 1.8, r * 0.6, Math.random() * Math.PI, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    function makePoopRoughnessTexture() {
+      const size = 512;
+      const canvas = document.createElement('canvas');
+      canvas.width = canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = 'rgb(110,110,110)';
+      ctx.fillRect(0, 0, size, size);
+      for (let i = 0; i < 4500; i++) {
+        const x = Math.random() * size, y = Math.random() * size;
+        const r = 1 + Math.random() * 9;
+        const wet = Math.random() < 0.35;
+        ctx.fillStyle = wet ? 'rgba(35,35,35,0.25)' : 'rgba(215,215,215,0.18)';
+        ctx.beginPath();
+        ctx.arc(x, y, r * 1.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      return tex;
+    }
+
+    const poopMap = makePoopColorTexture();
+    const poopRoughnessMap = makePoopRoughnessTexture();
+
+    const poopMaterials = POOP_TYPES.map(t => new THREE.MeshPhysicalMaterial({
+      map: poopMap,
+      color: t.tint,
+      roughnessMap: poopRoughnessMap,
+      bumpMap: poopRoughnessMap,
+      bumpScale: 0.045,
+      roughness: 0.65,
+      metalness: 0.0,
+      clearcoat: 0.35,
+      clearcoatRoughness: 0.28,
+    }));
+
+    // ===== 8. Vết bẩn lộn xộn =====
+    function makeSplatTexture() {
+      const S = 256;
+      const c = document.createElement('canvas');
+      c.width = c.height = S;
+      const g = c.getContext('2d');
+      g.translate(S / 2, S / 2);
+
+      const n = 64;
+      const r0 = S * 0.26;
+      const p1 = Math.random() * 6.28, p2 = Math.random() * 6.28;
+      g.beginPath();
+      for (let i = 0; i <= n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        const r = r0 * (0.7 + 0.2 * Math.sin(a * 3 + p1) + 0.12 * Math.sin(a * 7 + p2) + 0.08 * (Math.random() - 0.5));
+        const x = Math.cos(a) * r, y = Math.sin(a) * r;
+        if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+      }
+      g.closePath();
+      g.fillStyle = 'rgba(255,255,255,0.95)';
+      g.fill();
+
+      for (let i = 0; i < 9; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const len = r0 * (1.1 + Math.random() * 0.8);
+        g.strokeStyle = `rgba(255,255,255,${0.5 + Math.random() * 0.3})`;
+        g.lineWidth = 2 + Math.random() * 4;
+        g.lineCap = 'round';
+        g.beginPath();
+        g.moveTo(Math.cos(a) * r0 * 0.7, Math.sin(a) * r0 * 0.7);
+        g.lineTo(Math.cos(a) * len, Math.sin(a) * len);
+        g.stroke();
+      }
+
+      for (let i = 0; i < 30; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = r0 * (0.9 + Math.random() * 1.1);
+        g.beginPath();
+        g.arc(Math.cos(a) * d, Math.sin(a) * d, 1 + Math.random() * 4, 0, Math.PI * 2);
+        g.fillStyle = `rgba(255,255,255,${0.5 + Math.random() * 0.5})`;
+        g.fill();
+      }
+      return new THREE.CanvasTexture(c);
+    }
+
+    const SPLAT_VARIANTS = 4;
+    const splatTextures = Array.from({ length: SPLAT_VARIANTS }, makeSplatTexture);
+    const stainGeo = new THREE.CircleGeometry(1, 40);
+    const stainMats = POOP_TYPES.map(t => splatTextures.map(tex => new THREE.MeshStandardMaterial({
+      map: tex,
+      color: t.stainColor,
+      transparent: true,
+      depthWrite: false,
+      roughness: 0.35,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+    })));
+
+    function addStain(x, z, typeIndex) {
+      const t = POOP_TYPES[typeIndex];
+      const group = new THREE.Group();
+      group.position.set(x, 0, z);
+
+      const mainSize = t.stainSize * (0.8 + Math.random() * 0.4);
+      const main = new THREE.Mesh(stainGeo, stainMats[typeIndex][Math.floor(Math.random() * SPLAT_VARIANTS)]);
+      main.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
+      main.scale.setScalar(mainSize);
+      main.position.y = 0.01;
+      main.receiveShadow = true;
+      group.add(main);
+
+      const satellites = 2 + Math.floor(Math.random() * 4);
+      for (let i = 0; i < satellites; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const d = mainSize * (0.8 + Math.random() * 0.9);
+        const s = mainSize * (0.15 + Math.random() * 0.3);
+        const sat = new THREE.Mesh(stainGeo, stainMats[typeIndex][Math.floor(Math.random() * SPLAT_VARIANTS)]);
+        sat.rotation.set(-Math.PI / 2, 0, Math.random() * Math.PI * 2);
+        sat.scale.setScalar(s);
+        sat.position.set(Math.cos(a) * d, 0.011, Math.sin(a) * d);
+        sat.receiveShadow = true;
+        group.add(sat);
+      }
+      scene.add(group);
+      stainGroups.push(group);
+    }
+
+    // ===== 9. Tạo cục cứt (xoắn ốc ngẫu nhiên) =====
+    function randomPoopParams() {
+      return {
+        turns: rand(1.8, 3.0),
+        baseR: rand(0.36, 0.48),
+        height: rand(0.6, 1.0),
+        tubeR: rand(0.16, 0.24),
+        lean: rand(0.02, 0.06),
+        squash: rand(0.8, 1.0),
+        bulge: rand(0.04, 0.12),
+        seed: Math.random() * 100,
+      };
+    }
+
+    function createPoopGeometry(p) {
+      const points = [];
+      const samples = 140;
+      for (let i = 0; i <= samples; i++) {
+        const t = i / samples;
+        const angle = t * p.turns * Math.PI * 2;
+        const radius = (1 - t * 0.78) * p.baseR * (1 + p.bulge * Math.sin(t * 28 + p.seed));
+        const y = t * p.height;
+        const x = Math.cos(angle) * radius + Math.sin(t * 9 + p.seed) * p.lean;
+        const z = Math.sin(angle) * radius * p.squash + Math.cos(t * 7 + p.seed) * p.lean;
+        points.push(new THREE.Vector3(x, y, z));
+      }
+      const curve = new THREE.CatmullRomCurve3(points);
+      const geometry = new THREE.TubeGeometry(curve, 160, p.tubeR, 28, false);
+
+      const pos = geometry.attributes.position;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        const heightT = THREE.MathUtils.clamp(v.y / p.height, 0, 1);
+        const profileScale = heightT < 0.2
+          ? THREE.MathUtils.lerp(1.25, 1.0, heightT / 0.2)
+          : THREE.MathUtils.lerp(1.0, 0.25, Math.pow((heightT - 0.2) / 0.8, 1.5));
+        const center = curve.getPointAt(heightT);
+        v.sub(center);
+        const wave =
+          Math.sin(v.x * 26 + v.y * 18) * 0.018 +
+          Math.cos(v.z * 31 - v.y * 22) * 0.015 +
+          Math.sin((v.x + v.z) * 55) * 0.006;
+        v.multiplyScalar(profileScale + wave);
+        v.add(center);
+        if (v.y < 0.02) v.y = 0.02 + (v.y - 0.02) * 0.2;
+        pos.setXYZ(i, v.x, v.y, v.z);
+      }
+      geometry.computeVertexNormals();
+      geometry.scale(POOP_SCALE, POOP_SCALE, POOP_SCALE);
+      return geometry;
+    }
+
+    function makePoop(typeIndex) {
+      const t = POOP_TYPES[typeIndex];
+      const mesh = new THREE.Mesh(createPoopGeometry(randomPoopParams()), poopMaterials[typeIndex]);
+      mesh.scale.setScalar(t.scale);
+      mesh.userData.typeIndex = typeIndex;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    function pickRandomType() {
+      const total = POOP_TYPES.reduce((s, t) => s + t.weight, 0);
+      let r = Math.random() * total;
+      for (let i = 0; i < POOP_TYPES.length; i++) {
+        r -= POOP_TYPES[i].weight;
+        if (r < 0) return i;
+      }
+      return 0;
+    }
+
+    // ===== 10. Rơi, spawn, chạm đất =====
+    const poops = [];
+    const falling = [];
+    let held = null;
+
+    function spawnPoop() {
+      spawnPoopAt(0.5, 8);     // khu vực của bạn
+      spawnPoopAt(-8, -0.5);   // khu vực của máy
+    }
+
+    function spawnPoopAt(xMin, xMax) {
+      const poop = makePoop(pickRandomType());
+      poop.position.set(rand(xMin, xMax), DROP_HEIGHT, rand(-8, 8));
+      poop.rotation.y = Math.random() * Math.PI * 2;
+      scene.add(poop);
+      falling.push({ mesh: poop, vy: 0 });
+    }
+    spawnPoop();
+    let spawnTimer = setInterval(spawnPoop, SPAWN_INTERVAL);
+
+    function updateFalling(dt) {
+      for (let i = falling.length - 1; i >= 0; i--) {
+        const f = falling[i];
+        f.vy -= GRAVITY * dt;
+        f.mesh.position.y += f.vy * dt;
+        if (f.mesh.position.y <= 0) {
+          f.mesh.position.y = 0;
+          falling.splice(i, 1);
+          landPoop(f.mesh);
+        }
+      }
+    }
+
+    function landPoop(mesh) {
+      addStain(mesh.position.x, mesh.position.z, mesh.userData.typeIndex);
+      poops.push(mesh);
+    }
+
+    // ===== 11. Nhặt, cầm ở tay phải, bỏ xuống =====
+    const ray = new THREE.Raycaster();
+
+    function getTargetPoop() {
+      const eye = playerPos.clone().add(new THREE.Vector3(0, EYE_HEIGHT, 0));
+      ray.set(eye, aimDirection());
+      const hit = ray.intersectObjects(poops.filter(p => p.position.x >= 0), false)[0];
+      if (!hit || hit.distance > PICK_DISTANCE) return null;
+      return hit.object;
+    }
+
+    function togglePick() {
+      if (tool === 'shovel') { scoopNearest(); return; }
+      if (held) {
+        const fwd = flatForward().multiplyScalar(1.2);
+        const x = clamp(playerPos.x + fwd.x, 0.4, LIMIT);
+        const z = clamp(playerPos.z + fwd.z, -LIMIT, LIMIT);
+        scene.attach(held);
+        held.position.set(x, 0, z);
+        held.rotation.set(0, Math.random() * Math.PI * 2, 0);
+        held.scale.setScalar(POOP_TYPES[held.userData.typeIndex].scale);
+        addStain(x, z, held.userData.typeIndex);
+        poops.push(held);
+        held = null;
+      } else {
+        const target = getTargetPoop();
+        if (target) {
+          held = target;
+          held.scale.setScalar(POOP_TYPES[held.userData.typeIndex].scale * 0.7);
+          poops.splice(poops.indexOf(held), 1);
+        }
+      }
+    }
+
+    const _v = new THREE.Vector3();
+    // Vị trí cầm cục cứt: góc nhìn thứ nhất dùng vị trí cố định bên phải màn hình,
+    // các góc khác dùng vị trí bàn tay thật của Conan
+    function updateHeld() {
+      if (!held) return;
+      if (viewMode === 0) {
+        // Gắn vào camera: luôn nằm ở tay phải phía dưới màn hình
+        if (held.parent !== camera) camera.add(held);
+        held.position.set(0.3, -0.35, -0.7);
+        held.rotation.set(0.3, 0, 0);
+      } else {
+        // Gắn vào bàn tay phải của Conan: đi, xoay, vung tay đều theo
+        if (held.parent !== rig.rightGrip) rig.rightGrip.add(held);
+        held.position.set(0, 0, 0.04);
+        held.rotation.set(0.2, 0, 0);
+      }
+    }
+
+    function updateHint() {
+      if (held) {
+        hintTextEl.textContent = 'Bỏ xuống';
+        hintEl.style.display = 'flex';
+      } else if (getTargetPoop()) {
+        hintTextEl.textContent = tool === 'shovel' ? 'Dọn' : 'Nhặt';
+        hintEl.style.display = 'flex';
+      } else {
+        hintEl.style.display = 'none';
+      }
+    }
+
+    // ===== 11a. Luật chơi: hót để dọn, giới hạn khu vực, thua và chơi lại =====
+    let tool = null;          // null hoặc 'shovel' (hót)
+    let shovelMesh = null;
+    let gameOver = false;
+    let cleaned = 0;
+    const stainGroups = [];
+    const health = { player: MAX_HP, bot: MAX_HP };
+    const splatsOn = { player: [], bot: [] };   // vết bẩn đang dính trên người
+
+    function updateHealthBars() {
+      document.getElementById('hpPlayer').style.width = (health.player / MAX_HP * 100) + '%';
+      document.getElementById('hpBot').style.width = (health.bot / MAX_HP * 100) + '%';
+    }
+
+    // Vết bẩn dính lên người nhân vật tại chỗ cục cứt chạm vào
+    function addSplatOnBody(who, worldPt, typeIndex) {
+      const body = who === 'player' ? conan.mesh : botConan.mesh;
+      const local = body.worldToLocal(worldPt.clone());
+      const center = new THREE.Vector3(0, 0.9, 0);
+      const normal = local.clone().sub(center);
+      if (normal.lengthSq() < 1e-6) normal.set(0, 0, 1);
+      normal.normalize();
+
+      const decal = new THREE.Mesh(stainGeo, stainMats[typeIndex][Math.floor(Math.random() * SPLAT_VARIANTS)]);
+      decal.position.copy(center.clone().add(normal.clone().multiplyScalar(0.3)));
+      decal.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), normal);
+      decal.scale.setScalar(0.14 + Math.random() * 0.08);
+      body.add(decal);
+
+      splatsOn[who].push(decal);
+      if (splatsOn[who].length > 30) splatsOn[who].shift().removeFromParent();
+    }
+
+    // Cục cứt trúng người: trừ máu theo loại, dính vết bẩn
+    function applyHit(who, mesh) {
+      const typeIndex = mesh.userData.typeIndex;
+      const hitPoint = mesh.position.clone();
+      health[who] = Math.max(0, health[who] - POOP_TYPES[typeIndex].damage);
+      mesh.removeFromParent();
+      addSplatOnBody(who, hitPoint, typeIndex);
+      updateHealthBars();
+      if (health[who] <= 0 && !gameOver) endGame(who === 'player' ? 'lose' : 'win');
+    }
+
+    // Kiểm tra cục cứt đang bay có trúng người đối phương không
+    function checkHit(t) {
+      const p = t.mesh.position;
+      const who = t.owner === 'player' ? 'bot' : 'player';
+      const c = who === 'player' ? playerPos : botPos;
+      const near = Math.hypot(p.x - c.x, p.z - c.z) < 0.45;
+      return near && p.y > 0.1 && p.y < 1.8 ? who : null;
+    }
+    const gameoverEl = document.getElementById('gameover');
+    const cleanedEl = document.getElementById('cleaned');
+
+    function createShovel() {
+      const g = new THREE.Group();
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.7 });
+      const metalMat = new THREE.MeshStandardMaterial({ color: 0xb8c0cc, roughness: 0.3, metalness: 0.8 });
+      const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.7, 14), woodMat);
+      handle.position.y = 0.2;
+      g.add(handle);
+      const blade = new THREE.Mesh(
+        extrudeShape([[-0.11, 0], [0.11, 0], [0.12, -0.18], [0, -0.26], [-0.12, -0.18]], 0.012, 0.006),
+        metalMat
+      );
+      blade.position.y = -0.2;
+      g.add(blade);
+      g.traverse((o) => { if (o.isMesh) o.castShadow = true; });
+      return g;
+    }
+
+    // Gắn hót vào tay phải (hoặc camera ở góc nhìn thứ nhất)
+    function updateTool() {
+      if (tool !== 'shovel') {
+        if (shovelMesh) shovelMesh.removeFromParent();
+        return;
+      }
+      if (!shovelMesh) shovelMesh = createShovel();
+      if (viewMode === 0) {
+        if (shovelMesh.parent !== camera) camera.add(shovelMesh);
+        shovelMesh.position.set(0.3, -0.35, -0.7);
+        shovelMesh.rotation.set(0.3, 0, 0);
+      } else {
+        if (shovelMesh.parent !== rig.rightGrip) rig.rightGrip.add(shovelMesh);
+        shovelMesh.position.set(0, 0, 0.04);
+        shovelMesh.rotation.set(0.2, 0, 0);
+      }
+    }
+
+    function toggleShovel() {
+      if (gameOver) return;
+      if (tool === 'shovel') {
+        tool = null;
+      } else if (!held) {
+        tool = 'shovel';
+      }
+    }
+
+    // Dọn cục cứt gần nhất bằng hót
+    function scoopNearest() {
+      const target = getTargetPoop();
+      if (!target) return;
+      poops.splice(poops.indexOf(target), 1);
+      target.removeFromParent();
+      cleaned++;
+      cleanedEl.textContent = cleaned;
+    }
+
+    // Đếm cục cứt trong khu vực, thua khi đầy
+    function updateStatus() {
+      const mine = countSide('player');
+      const theirs = countSide('bot');
+      countEl.textContent = mine;
+      document.getElementById('botcount').textContent = theirs;
+      updateHealthBars();
+    }
+
+    function endGame(result) {
+      gameOver = true;
+      clearInterval(spawnTimer);
+      document.getElementById('goTitle').innerHTML = result === 'win'
+        ? 'MÁY HẾT MÁU!<br>BẠN THẮNG'
+        : 'BẠN HẾT MÁU!<br>BẠN THUA';
+      gameoverEl.style.display = 'flex';
+    }
+
+    function restartGame() {
+      [...poops, ...falling.map(f => f.mesh), ...thrown.map(t => t.mesh)].forEach((m) => m.removeFromParent());
+      if (held) held.removeFromParent();
+      stainGroups.forEach((g) => g.removeFromParent());
+      stainGroups.length = 0;
+      poops.length = 0;
+      falling.length = 0;
+      thrown.length = 0;
+      held = null;
+      tool = null;
+      if (botHeld) botHeld.removeFromParent();
+      botHeld = null;
+      botGoal = null;
+      botPos.set(-5, 0, 0);
+      health.player = MAX_HP;
+      health.bot = MAX_HP;
+      ['player', 'bot'].forEach((w) => {
+        splatsOn[w].forEach((d) => d.removeFromParent());
+        splatsOn[w].length = 0;
+      });
+      updateHealthBars();
+      cleaned = 0;
+      cleanedEl.textContent = 0;
+      gameOver = false;
+      gameoverEl.style.display = 'none';
+      spawnTimer = setInterval(spawnPoop, SPAWN_INTERVAL);
+      spawnPoop();
+    }
+
+    // ===== 11d. Máy chơi (bot) ở khu vực bên kia =====
+    const botConan = createConanCharacter();
+    scene.add(botConan.mesh);
+    const botRig = botConan.rig;
+    const botPos = new THREE.Vector3(-5, 0, 0);
+    let botHeld = null;
+    let botGoal = null;        // điểm đang đi tới (điểm ném hoặc điểm đi lang thang)
+    let botWanderTimer = 0;
+    let botThrowDelay = 0;
+    let botWalkT = 0;
+    let botAmp = 0;
+    const BOT_SPEED = 2.6;
+    const BOT_THROW_ANGLE = Math.PI / 4; // ném với góc 45 độ
+
+    // Vạch chia đôi khu vực
+    const divider = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.02, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.5 })
+    );
+    divider.position.set(0, 0.01, 0);
+    scene.add(divider);
+
+    function sideOf(x) { return x >= 0 ? 'player' : 'bot'; }
+
+    function countSide(side) {
+      const inSide = (x) => sideOf(x) === side;
+      return poops.filter(p => inSide(p.position.x)).length
+        + falling.filter(f => inSide(f.mesh.position.x)).length;
+    }
+
+    function nearestBotPoop() {
+      let best = null, bestD = Infinity;
+      for (const p of poops) {
+        if (p.position.x >= 0) continue;
+        const d = Math.hypot(p.position.x - botPos.x, p.position.z - botPos.z);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      return best;
+    }
+
+    // Đi tới điểm goal, trả về khoảng cách còn lại
+    function walkBot(goal, dt) {
+      const dx = goal.x - botPos.x, dz = goal.z - botPos.z;
+      const d = Math.hypot(dx, dz);
+      const moving = d > 0.05;
+      if (moving) {
+        const step = Math.min(d, BOT_SPEED * dt);
+        botPos.x += (dx / d) * step;
+        botPos.z += (dz / d) * step;
+        botConan.mesh.rotation.y = Math.atan2(dx, dz);
+        botWalkT += dt * 9;
+      }
+      botPos.x = clamp(botPos.x, -LIMIT, -0.4);
+      botPos.z = clamp(botPos.z, -LIMIT, LIMIT);
+      botAmp += ((moving ? 1 : 0) - botAmp) * Math.min(1, dt * 8);
+      return d;
+    }
+
+    // Tính vận tốc ném để cục cứt rơi đúng vào điểm goal (ném góc 45 độ)
+    function botThrowVelocity(start, goal) {
+      const dx = goal.x - start.x, dz = goal.z - start.z;
+      const R = Math.hypot(dx, dz);
+      const h0 = start.y, yt = goal.y;
+      const c = Math.cos(BOT_THROW_ANGLE), sn = Math.sin(BOT_THROW_ANGLE);
+      let bestV = 10, bestErr = Infinity;
+      for (let v = 3; v <= 25; v += 0.1) {
+        const t = R / (v * c);
+        const y = h0 + v * sn * t - 0.5 * GRAVITY * t * t;
+        const err = Math.abs(y - yt);
+        if (err < bestErr) { bestErr = err; bestV = v; }
+      }
+      bestV *= 0.97 + Math.random() * 0.06; // hơi lệch cho tự nhiên
+      const dir = R > 0.01 ? new THREE.Vector3(dx, 0, dz).normalize() : new THREE.Vector3(0, 0, 1);
+      return dir.multiplyScalar(bestV * c).add(new THREE.Vector3(0, bestV * sn, 0));
+    }
+
+    function botPick(mesh) {
+      poops.splice(poops.indexOf(mesh), 1);
+      botHeld = mesh;
+      botGoal = null;
+      botThrowDelay = 0.6;
+      mesh.scale.setScalar(POOP_TYPES[mesh.userData.typeIndex].scale * 0.7);
+    }
+
+    function botThrow() {
+      const mesh = botHeld;
+      botHeld = null;
+      const start = new THREE.Vector3();
+      mesh.getWorldPosition(start);
+      scene.attach(mesh);
+      mesh.scale.setScalar(POOP_TYPES[mesh.userData.typeIndex].scale);
+      const goal = new THREE.Vector3(
+        playerPos.x + rand(-0.25, 0.25),
+        0.9 + rand(-0.2, 0.3),
+        playerPos.z + rand(-0.25, 0.25)
+      );
+      thrown.push({ mesh, vel: botThrowVelocity(start, goal), owner: 'bot' });
+      botGoal = null;
+      botThrowDelay = 1.2; // nghỉ một lúc trước khi nhặt cục tiếp theo
+    }
+
+    // Quyết định của máy: ném cục đang cầm, dọn khi đầy, nhặt cục gần nhất, hoặc đi lang thang
+    function botUpdate(dt) {
+      if (gameOver) return;
+
+      if (botHeld) {
+        const dist = Math.hypot(playerPos.x - botPos.x, playerPos.z - botPos.z);
+        if (dist > 7) {
+          // Đi lại gần mép vạch chia khu vực, phía đối diện bạn
+          walkBot(new THREE.Vector3(-1.2, 0, playerPos.z), dt);
+          return;
+        }
+        // Đủ gần thì đứng ném (có độ trễ để giống người thật)
+        botThrowDelay -= dt;
+        if (botThrowDelay <= 0 && !gameOver) botThrow();
+        return;
+      }
+
+      const target = nearestBotPoop();
+      if (target) {
+        const d = walkBot(target.position, dt);
+        if (d < 1.0) {
+          if (countSide('bot') >= 4) {
+            // Khu vực sắp đầy: dọn bằng hót
+            poops.splice(poops.indexOf(target), 1);
+            target.removeFromParent();
+          } else {
+            botPick(target);
+          }
+        }
+        return;
+      }
+
+      // Không có cục nào: đi lang thang trong khu vực
+      botWanderTimer -= dt;
+      if (botWanderTimer <= 0 || !botGoal) {
+        botGoal = new THREE.Vector3(rand(-LIMIT + 1, -1), 0, rand(-LIMIT + 1, LIMIT - 1));
+        botWanderTimer = 2 + Math.random() * 3;
+      }
+      walkBot(botGoal, dt);
+    }
+
+    // Cập nhật tư thế, dáng đi và vị trí cục cứt trên tay của máy
+    function botAnimate(dt) {
+      if (botHeld && botHeld.parent !== botRig.rightGrip) {
+        botRig.rightGrip.add(botHeld);
+        botHeld.position.set(0, 0, 0.04);
+        botHeld.rotation.set(0.2, 0, 0);
+      }
+      botConan.mesh.position.copy(botPos);
+
+      const s = Math.sin(botWalkT) * botAmp;
+      botRig.leftLeg.rotation.x = s * 0.5;
+      botRig.rightLeg.rotation.x = -s * 0.5;
+      botRig.leftArm.rotation.x = -s * 0.4;
+      const rightTarget = botHeld ? -1.2 : -s * 0.4;
+      botRig.rightArm.rotation.x += (rightTarget - botRig.rightArm.rotation.x) * Math.min(1, dt * 10);
+    }
+
+    // ===== 11b. Ném cục cứt bằng thanh lực =====
+    const MAX_CHARGE_TIME = 1.5; // giây để nạp đầy lực
+    const MIN_THROW_SPEED = 4;   // lực yếu nhất (m/giây)
+    const MAX_THROW_SPEED = 16;  // lực mạnh nhất (m/giây)
+    const thrown = [];           // cục cứt đang bay
+    let charging = false;
+    let charge = 0;              // 0 đến 1
+    const powerWrap = document.getElementById('powerWrap');
+    const powerFill = document.getElementById('powerFill');
+    const powerLabel = document.getElementById('powerLabel');
+
+    document.addEventListener('mousedown', (e) => {
+      if (e.button !== 0 || !held || gameOver || document.pointerLockElement !== document.body) return;
+      charging = true;
+      charge = 0;
+      powerWrap.style.display = 'block';
+      powerLabel.style.display = 'block';
+    });
+
+    document.addEventListener('mouseup', (e) => {
+      if (e.button !== 0 || !charging) return;
+      charging = false;
+      throwHeld(MIN_THROW_SPEED + (MAX_THROW_SPEED - MIN_THROW_SPEED) * charge);
+      powerWrap.style.display = 'none';
+      powerLabel.style.display = 'none';
+      powerFill.style.width = '0%';
+    });
+
+    // Ném cục cứt đang cầm theo hướng đang nhìn, với tốc độ ban đầu theo lực đã nạp
+    function throwHeld(speed) {
+      if (!held) return;
+      const mesh = held;
+      held = null;
+      mesh.scale.setScalar(POOP_TYPES[mesh.userData.typeIndex].scale);
+      scene.attach(mesh);
+      const vel = throwVelocity(speed, mesh.position);
+      thrown.push({ mesh, vel, owner: 'player' });
+    }
+
+    function updateThrown(dt) {
+      // Thanh lực tăng dần khi đang giữ chuột
+      if (charging) {
+        charge = Math.min(1, charge + dt / MAX_CHARGE_TIME);
+        powerFill.style.width = (charge * 100) + '%';
+      }
+
+      for (let i = thrown.length - 1; i >= 0; i--) {
+        const t = thrown[i];
+        t.vel.y -= GRAVITY * dt;
+        t.mesh.position.addScaledVector(t.vel, dt);
+
+        // Đụng tường thì dừng lại ở tường
+        const p = t.mesh.position;
+        if (Math.abs(p.x) > LIMIT || Math.abs(p.z) > LIMIT) {
+          p.x = clamp(p.x, -LIMIT, LIMIT);
+          p.z = clamp(p.z, -LIMIT, LIMIT);
+          t.vel.x = 0;
+          t.vel.z = 0;
+        }
+
+        const hitWho = checkHit(t);
+        if (hitWho) {
+          thrown.splice(i, 1);
+          applyHit(hitWho, t.mesh);
+          continue;
+        }
+
+        // Chạm đất thì thành vết bẩn và có thể nhặt lại
+        if (p.y <= 0) {
+          p.y = 0;
+          thrown.splice(i, 1);
+          landPoop(t.mesh);
+        }
+      }
+    }
+
+    // ===== 11c. Nét đứt dự đoán đường ném theo lực =====
+    const trajLine = new THREE.Line(
+      new THREE.BufferGeometry(),
+      new THREE.LineDashedMaterial({ color: 0xffee55, dashSize: 0.25, gapSize: 0.15, transparent: true, opacity: 0.95 })
+    );
+    trajLine.visible = false;
+    trajLine.frustumCulled = false;
+    scene.add(trajLine);
+
+    // Vòng tròn đánh dấu điểm rơi
+    const landMarker = new THREE.Mesh(
+      new THREE.RingGeometry(0.22, 0.3, 32),
+      new THREE.MeshBasicMaterial({ color: 0xffee55, transparent: true, opacity: 0.9, depthWrite: false })
+    );
+    landMarker.rotation.x = -Math.PI / 2;
+    landMarker.visible = false;
+    scene.add(landMarker);
+
+    // Vận tốc ném = hướng ngắm * lực + đà của nhân vật (đang chạy hoặc đang nhảy lên/rơi xuống)
+    // Điểm mà tâm màn hình đang trỏ tới (cách mắt 20 mét theo hướng ngắm)
+    function aimTarget() {
+      const eye = playerPos.clone().add(new THREE.Vector3(0, EYE_HEIGHT, 0));
+      return eye.addScaledVector(aimDirection(), 20);
+    }
+
+    // Vận tốc ném: bay từ vị trí tay về đúng điểm tâm màn hình đang trỏ
+    function throwVelocity(speed, start) {
+      const dir = aimTarget().sub(start).normalize();
+      return dir
+        .multiplyScalar(speed)
+        .add(playerMomentum)
+        .add(new THREE.Vector3(0, playerVelY, 0));
+    }
+
+    // Mô phỏng đường bay với cùng công thức như lúc ném thật
+    function previewThrow(speed) {
+      const p = new THREE.Vector3();
+      held.getWorldPosition(p);
+      const vel = throwVelocity(speed, p);
+      const pts = [p.clone()];
+      const step = 1 / 60;
+
+      for (let i = 0; i < 900; i++) {
+        vel.y -= GRAVITY * step;
+        p.addScaledVector(vel, step);
+        if (Math.abs(p.x) > LIMIT || Math.abs(p.z) > LIMIT) {
+          p.x = clamp(p.x, -LIMIT, LIMIT);
+          p.z = clamp(p.z, -LIMIT, LIMIT);
+          vel.x = 0;
+          vel.z = 0;
+        }
+        if (p.y <= 0) {
+          p.y = 0;
+          pts.push(p.clone());
+          break;
+        }
+        if (i % 3 === 0) pts.push(p.clone());
+      }
+
+      trajLine.geometry.dispose();
+      trajLine.geometry = new THREE.BufferGeometry().setFromPoints(pts);
+      trajLine.computeLineDistances();
+      trajLine.visible = true;
+
+      landMarker.position.set(p.x, 0.02, p.z);
+      landMarker.visible = true;
+    }
+
+    function speedFromCharge(c) {
+      return MIN_THROW_SPEED + (MAX_THROW_SPEED - MIN_THROW_SPEED) * c;
+    }
+
+    function updateAimPreview() {
+      if (charging && held) {
+        previewThrow(speedFromCharge(charge));
+      } else {
+        trajLine.visible = false;
+        landMarker.visible = false;
+      }
+    }
+
+    // ===== 12. Di chuyển, dáng đi, cập nhật nhân vật =====
+    let walkT = 0;
+    let swingAmp = 0;
+
+    function updatePlayer(dt) {
+      const move = new THREE.Vector3();
+      if (keys.KeyW) move.add(flatForward());
+      if (keys.KeyS) move.sub(flatForward());
+      if (keys.KeyD) move.add(flatRight());
+      if (keys.KeyA) move.sub(flatRight());
+
+      const moving = move.lengthSq() > 0;
+      if (moving) {
+        move.normalize();
+        playerMomentum.copy(move).multiplyScalar(4);
+        move.multiplyScalar(4 * dt);
+        playerPos.add(move);
+      } else {
+        playerMomentum.set(0, 0, 0);
+      }
+
+      // Nhảy và rơi: trọng lực kéo xuống, chạm đất thì dừng
+      playerVelY -= GRAVITY * dt;
+      playerPos.y += playerVelY * dt;
+      if (playerPos.y <= 0) {
+        playerPos.y = 0;
+        playerVelY = 0;
+        onGround = true;
+      }
+      playerPos.x = clamp(playerPos.x, 0.4, LIMIT);
+      playerPos.z = clamp(playerPos.z, -LIMIT, LIMIT);
+
+      // Nhân vật quay mặt theo hướng nhìn (mô hình hướng về +z nên cộng thêm PI)
+      conan.mesh.position.copy(playerPos);
+      conan.mesh.rotation.y = yaw + Math.PI;
+      conan.mesh.visible = viewMode !== 0;
+
+      // Dáng đi: chân và tay đong đưa khi di chuyển, dần dừng lại khi đứng yên
+      if (moving) walkT += dt * 9;
+      swingAmp += ((moving ? 1 : 0) - swingAmp) * Math.min(1, dt * 8);
+      const s = Math.sin(walkT) * swingAmp;
+
+      rig.leftLeg.rotation.x = s * 0.5;
+      rig.rightLeg.rotation.x = -s * 0.5;
+      rig.leftArm.rotation.x = -s * 0.4;
+
+      // Tay phải: nếu đang cầm thì giơ ra phía trước, không thì đung đưa như bình thường
+      const rightTarget = (held || tool) ? -1.2 : -s * 0.4;
+      rig.rightArm.rotation.x += (rightTarget - rig.rightArm.rotation.x) * Math.min(1, dt * 10);
+    }
+
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      updatePlayer(dt);
+      updateFalling(dt);
+      updateThrown(dt);
+      updateAimPreview();
+      updateCamera();
+      updateHeld();
+      updateTool();
+      botUpdate(dt);
+      botAnimate(dt);
+      updateStatus();
+      updateHint();
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // ===== 13. Hàm phụ =====
+    function rand(min, max) { return Math.random() * (max - min) + min; }
+    function clamp(v, min, max) { return Math.max(min, Math.min(max, v)); }
+
+    window.addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>

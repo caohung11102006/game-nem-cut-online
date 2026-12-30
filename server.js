@@ -12,7 +12,8 @@ const MAX_PLAYERS = 2;
 
 const app = express();
 app.use(express.static(__dirname));
-app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'online-test.html')));
+app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'game.html')));
+app.get('/test', (req, res) => res.sendFile(path.join(__dirname, 'online-test.html')));
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
