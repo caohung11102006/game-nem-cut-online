@@ -1,0 +1,207 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kiểm tra nhiều người chơi</title>
+  <style>
+    body { margin: 0; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
+    #info {
+      position: fixed; top: 10px; left: 10px; color: #fff;
+      background: rgba(0,0,0,0.5); padding: 8px 12px; border-radius: 6px;
+      font-size: 14px; line-height: 1.6;
+    }
+    #start {
+      position: fixed; inset: 0; display: flex; align-items: center;
+      justify-content: center; background: rgba(0,0,0,0.6);
+      color: #fff; font-size: 22px; cursor: pointer;
+    }
+  </style>
+  <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+  <script type="importmap">
+    { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="info">Đang kết nối...</div>
+  <div id="start">Bấm để bắt đầu (WASD đi, chuột xoay)</div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // ===== Cảnh =====
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0x87ceeb);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.2));
+    const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+    sun.position.set(5, 10, 4);
+    scene.add(sun);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(20, 20),
+      new THREE.MeshStandardMaterial({ color: 0x8b7355 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    scene.add(ground);
+
+    const divider = new THREE.Mesh(
+      new THREE.BoxGeometry(0.06, 0.02, 20),
+      new THREE.MeshBasicMaterial({ color: 0xffffff })
+    );
+    divider.position.y = 0.01;
+    scene.add(divider);
+
+    const LIMIT = 9;
+    const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.1, 100);
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    document.body.appendChild(renderer.domElement);
+
+    // Hình người tạm: thân và mũi chỉ hướng nhìn (mũi ở phía trước)
+    function makeFigure(color) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.CapsuleGeometry(0.3, 0.9, 8, 16),
+        new THREE.MeshStandardMaterial({ color })
+      );
+      body.position.y = 0.75;
+      g.add(body);
+      const nose = new THREE.Mesh(
+        new THREE.SphereGeometry(0.07, 12, 12),
+        new THREE.MeshStandardMaterial({ color: 0xffffff })
+      );
+      nose.position.set(0, 1.4, 0.3);
+      g.add(nose);
+      return g;
+    }
+
+    // ===== Người chơi của mình =====
+    const me = { x: 0, z: 0, yaw: 0, moving: false };
+    let mySide = null;
+    const myFigure = makeFigure(0x3b82f6);
+    scene.add(myFigure);
+
+    const keys = {};
+    let yaw = 0;
+    const startEl = document.getElementById('start');
+    const infoEl = document.getElementById('info');
+
+    startEl.addEventListener('click', () => document.body.requestPointerLock());
+    document.addEventListener('pointerlockchange', () => {
+      startEl.style.display = document.pointerLockElement ? 'none' : 'flex';
+    });
+    document.addEventListener('mousemove', (e) => {
+      if (document.pointerLockElement !== document.body) return;
+      yaw -= e.movementX * 0.002;
+    });
+    document.addEventListener('keydown', (e) => { keys[e.code] = true; });
+    document.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+    function flatForward() { return new THREE.Vector3(-Math.sin(yaw), 0, -Math.cos(yaw)); }
+    function flatRight() { return new THREE.Vector3(Math.cos(yaw), 0, -Math.sin(yaw)); }
+
+    function updateMe(dt) {
+      const move = new THREE.Vector3();
+      if (keys.KeyW) move.add(flatForward());
+      if (keys.KeyS) move.sub(flatForward());
+      if (keys.KeyD) move.add(flatRight());
+      if (keys.KeyA) move.sub(flatRight());
+      me.moving = move.lengthSq() > 0;
+      if (me.moving) {
+        move.normalize().multiplyScalar(4 * dt);
+        me.x += move.x;
+        me.z += move.z;
+      }
+      // Giữ đúng khu vực: bên A (x > 0) hoặc bên B (x < 0)
+      if (mySide === 'A') me.x = Math.min(LIMIT, Math.max(0.4, me.x));
+      if (mySide === 'B') me.x = Math.max(-LIMIT, Math.min(-0.4, me.x));
+      me.z = Math.min(LIMIT, Math.max(-LIMIT, me.z));
+      me.yaw = yaw;
+
+      myFigure.position.set(me.x, 0, me.z);
+      myFigure.rotation.y = yaw + Math.PI;
+    }
+
+    // ===== Kết nối và đồng bộ =====
+    const others = new Map(); // id -> { figure, target }
+    const socket = io();
+
+    socket.on('connect', () => { infoEl.textContent = 'Đã kết nối máy chủ, đang vào phòng...'; });
+
+    socket.on('welcome', ({ side }) => {
+      mySide = side;
+      me.x = side === 'A' ? 3 : -3;
+      me.z = 0;
+      infoEl.textContent = `Bạn là bên ${side === 'A' ? 'A (phải)' : 'B (trái)'}. Đang chờ người chơi thứ 2...`;
+    });
+
+    socket.on('full', () => { infoEl.textContent = 'Phòng đã đủ 2 người, hãy thử lại sau.'; });
+
+    socket.on('peerJoined', () => {
+      infoEl.textContent = `Bạn là bên ${mySide}. Đã có 2 người chơi.`;
+    });
+
+    socket.on('peerState', (d) => {
+      let o = others.get(d.id);
+      if (!o) {
+        o = { figure: makeFigure(0xef4444), x: d.x, z: d.z, yaw: d.yaw };
+        scene.add(o.figure);
+        others.set(d.id, o);
+      }
+      o.target = d;
+    });
+
+    socket.on('peerLeft', ({ id }) => {
+      const o = others.get(id);
+      if (o) {
+        scene.remove(o.figure);
+        others.delete(id);
+      }
+      infoEl.textContent = `Bạn là bên ${mySide}. Đang chờ người chơi thứ 2...`;
+    });
+
+    // Gửi vị trí 15 lần mỗi giây
+    setInterval(() => {
+      if (socket.connected && mySide) {
+        socket.emit('state', { x: me.x, z: me.z, yaw: me.yaw, moving: me.moving });
+      }
+    }, 66);
+
+    // Người chơi khác được nội suy mượt giữa các lần nhận dữ liệu
+    function updateOthers(dt) {
+      for (const o of others.values()) {
+        if (!o.target) continue;
+        const k = Math.min(1, dt * 12);
+        o.x += (o.target.x - o.x) * k;
+        o.z += (o.target.z - o.z) * k;
+        o.yaw += (o.target.yaw - o.yaw) * k;
+        o.figure.position.set(o.x, 0, o.z);
+        o.figure.rotation.y = o.yaw + Math.PI;
+      }
+    }
+
+    // ===== Vòng lặp chính =====
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+      updateMe(dt);
+      updateOthers(dt);
+
+      // Camera đứng sau lưng người chơi
+      const eye = new THREE.Vector3(me.x, 1.6, me.z);
+      camera.position.copy(eye).add(flatForward().multiplyScalar(-4)).add(new THREE.Vector3(0, 1.2, 0));
+      camera.lookAt(eye);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+  </script>
+</body>
+</html>
