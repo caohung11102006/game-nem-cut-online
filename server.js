@@ -48,6 +48,7 @@ io.on('connection', (socket) => {
   if (io.sockets.adapter.rooms.get(ROOM).size === 2) hp = { A: 200, B: 200 };
 
   socket.emit('welcome', { id: socket.id, side, peer: roomSize === 1 });
+  io.to(ROOM).emit('roomStatus', { count: sideOf.size });
   socket.to(ROOM).emit('peerJoined', { id: socket.id, side });
   io.to(ROOM).emit('hp', hp);
 
@@ -97,6 +98,7 @@ io.on('connection', (socket) => {
   socket.on('disconnect', () => {
     sideOf.delete(socket.id);
     io.to(ROOM).emit('peerLeft', { id: socket.id });
+    io.to(ROOM).emit('roomStatus', { count: sideOf.size });
   });
 });
 

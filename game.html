@@ -1430,6 +1430,26 @@
 
     socket.on('full', () => setNetStatus('Phòng đã đủ 2 người, thử lại sau.'));
 
+    // Máy chủ báo số người trong phòng cho cả hai bên, nên hai máy luôn khớp nhau
+    function clearEnemySidePoops() {
+      for (let i = poops.length - 1; i >= 0; i--) {
+        if (poops[i].position.x * mySign < 0) { poops[i].removeFromParent(); poops.splice(i, 1); }
+      }
+      for (let i = falling.length - 1; i >= 0; i--) {
+        if (falling[i].mesh.position.x * mySign < 0) { falling[i].mesh.removeFromParent(); falling.splice(i, 1); }
+      }
+    }
+
+    socket.on('roomStatus', ({ count }) => {
+      if (!mySide) return;
+      const nowHere = count >= 2;
+      if (nowHere && !peerHere) clearEnemySidePoops();
+      peerHere = nowHere;
+      setNetStatus(nowHere
+        ? `Bạn là bên ${mySide}. Đã có 2 người chơi.`
+        : `Bạn là bên ${mySide}. Đang chờ người thứ 2...`);
+    });
+
     socket.on('peerJoined', () => {
       peerHere = true;
       // Xóa cục cứt của khu vực đối phương (bên kia sẽ tự sinh cục của họ)
