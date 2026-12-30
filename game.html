@@ -77,6 +77,7 @@
     <b>V</b>: đổi góc nhìn (hiện tại: <span id="view">thứ nhất</span>)<br>
     Đang cầm cục cứt: <b>giữ chuột trái</b> để nạp lực, <b>thả ra</b> để ném<br>
     Cục cứt khu vực bạn: <span id="count">0</span> &nbsp;|&nbsp; khu vực máy: <span id="botcount">0</span><br>
+    <span id="netStatus">Đang chơi với máy</span><br>
     Ném cục cứt <b>trúng người</b> đối phương để trừ máu (mỗi người 200 máu)<br>
     Đã dọn bằng hót: <span id="cleaned">0</span><br>
     <b>Q</b>: cầm / bỏ hót (đang cầm hót, bấm <b>E</b> gần cục cứt để dọn)
@@ -92,6 +93,7 @@
   <div id="gameover"><div id="goTitle">KHU VỰC ĐÃ ĐẦY!<br>BẠN THUA</div><div class="sub">Bấm R để chơi lại</div></div>
   <div id="start">Bấm vào đây để bắt đầu</div>
 
+  <script src="/socket.io/socket.io.js"></script>
   <script type="importmap">
     { "imports": { "three": "https://unpkg.com/three@0.160.0/build/three.module.js" } }
   </script>
@@ -109,6 +111,10 @@
     const POOP_SCALE = 0.35;
     const MAX_HP = 200;          // máu tối đa của mỗi người
     const MAX_POOPS = 10;
+    let mySign = 1;            // +1 là bên A (phải vạch), -1 là bên B (trái vạch)
+    let peerHere = false;      // true khi đang có người thật ở phòng
+    let enemyState = null;     // vị trí đối thủ nhận từ máy chủ
+    let lastMoving = false;
     const EYE_HEIGHT = 1.6;
     const VIEW_NAMES = ['thứ nhất', 'thứ ba', 'từ trên xuống', 'nhìn mặt'];
 
@@ -654,7 +660,7 @@
       if (e.repeat) return;
       if (e.code === 'KeyE') togglePick();
       if (e.code === 'KeyQ') toggleShovel();
-      if (e.code === 'KeyR' && gameOver) restartGame();
+      if (e.code === 'KeyR' && gameOver) { if (peerHere) location.reload(); else restartGame(); }
       if (e.code === 'Space') {
         e.preventDefault();
         if (onGround) {
@@ -902,7 +908,9 @@
 
     function makePoop(typeIndex) {
       const t = POOP_TYPES[typeIndex];
-      const mesh = new THREE.Mesh(createPoopGeometry(randomPoopParams()), poopMaterials[typeIndex]);
+      const params = randomPoopParams();
+      const mesh = new THREE.Mesh(createPoopGeometry(params), poopMaterials[typeIndex]);
+      mesh.userData.params = params;
       mesh.scale.setScalar(t.scale);
       mesh.userData.typeIndex = typeIndex;
       mesh.castShadow = true;
@@ -926,8 +934,14 @@
     let held = null;
 
     function spawnPoop() {
-      spawnPoopAt(0.5, 8);     // khu vực của bạn
-      spawnPoopAt(-8, -0.5);   // khu vực của máy
+      if (peerHere) {
+        // Có người thật: chỉ sinh cục cứt ở khu vực của mình
+        if (mySign > 0) spawnPoopAt(0.5, 8);
+        else spawnPoopAt(-8, -0.5);
+      } else {
+        spawnPoopAt(0.5, 8);     // khu vực của bạn
+        spawnPoopAt(-8, -0.5);   // khu vực của máy
+      }
     }
 
     function spawnPoopAt(xMin, xMax) {
@@ -964,7 +978,7 @@
     function getTargetPoop() {
       const eye = playerPos.clone().add(new THREE.Vector3(0, EYE_HEIGHT, 0));
       ray.set(eye, aimDirection());
-      const hit = ray.intersectObjects(poops.filter(p => p.position.x >= 0), false)[0];
+      const hit = ray.intersectObjects(poops.filter(p => p.position.x * mySign >= 0), false)[0];
       if (!hit || hit.distance > PICK_DISTANCE) return null;
       return hit.object;
     }
@@ -973,7 +987,7 @@
       if (tool === 'shovel') { scoopNearest(); return; }
       if (held) {
         const fwd = flatForward().multiplyScalar(1.2);
-        const x = clamp(playerPos.x + fwd.x, 0.4, LIMIT);
+        const x = mySign > 0 ? clamp(playerPos.x + fwd.x, 0.4, LIMIT) : clamp(playerPos.x + fwd.x, -LIMIT, -0.4);
         const z = clamp(playerPos.z + fwd.z, -LIMIT, LIMIT);
         scene.attach(held);
         held.position.set(x, 0, z);
@@ -1057,6 +1071,15 @@
 
     // Cục cứt trúng người: trừ máu theo loại, dính vết bẩn
     function applyHit(who, mesh) {
+      if (peerHere) {
+        socket.emit('hit', {
+          id: mesh.userData.id,
+          typeIndex: mesh.userData.typeIndex,
+          pos: [mesh.position.x, mesh.position.y, mesh.position.z],
+        });
+        mesh.removeFromParent();
+        return;
+      }
       const typeIndex = mesh.userData.typeIndex;
       const hitPoint = mesh.position.clone();
       health[who] = Math.max(0, health[who] - POOP_TYPES[typeIndex].damage);
@@ -1068,6 +1091,7 @@
 
     // Kiểm tra cục cứt đang bay có trúng người đối phương không
     function checkHit(t) {
+      if (t.owner === 'peer') return null;
       const p = t.mesh.position;
       const who = t.owner === 'player' ? 'bot' : 'player';
       const c = who === 'player' ? playerPos : botPos;
@@ -1281,7 +1305,7 @@
 
     // Quyết định của máy: ném cục đang cầm, dọn khi đầy, nhặt cục gần nhất, hoặc đi lang thang
     function botUpdate(dt) {
-      if (gameOver) return;
+      if (gameOver || peerHere) return;
 
       if (botHeld) {
         const dist = Math.hypot(playerPos.x - botPos.x, playerPos.z - botPos.z);
@@ -1337,6 +1361,120 @@
       botRig.rightArm.rotation.x += (rightTarget - botRig.rightArm.rotation.x) * Math.min(1, dt * 10);
     }
 
+    // ===== 11e. Nhiều người chơi qua mạng =====
+    const socket = io();
+    let mySide = null;         // 'A' hoặc 'B'
+    let netCounter = 0;
+
+    function setNetStatus(t) { document.getElementById('netStatus').textContent = t; }
+    function netId() { return `${socket.id}-${++netCounter}`; }
+
+    // Gửi cục cứt đang ném cho người kia, kèm hình dạng để họ dựng lại đúng cục đó
+    function emitThrow(item) {
+      const m = item.mesh;
+      socket.emit('throw', {
+        id: m.userData.id,
+        typeIndex: m.userData.typeIndex,
+        params: m.userData.params,
+        start: [m.position.x, m.position.y, m.position.z],
+        vel: [item.vel.x, item.vel.y, item.vel.z],
+      });
+    }
+
+    function makePoopFromParams(params, typeIndex) {
+      const mesh = new THREE.Mesh(createPoopGeometry(params), poopMaterials[typeIndex]);
+      mesh.scale.setScalar(POOP_TYPES[typeIndex].scale);
+      mesh.userData.typeIndex = typeIndex;
+      mesh.userData.params = params;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    // Đưa người chơi khác (hình ở botConan) tới đúng vị trí họ đang đứng
+    function netUpdate(dt) {
+      if (!peerHere || !enemyState) return;
+      const k = Math.min(1, dt * 12);
+      botPos.x += (enemyState.x - botPos.x) * k;
+      botPos.z += (enemyState.z - botPos.z) * k;
+      botConan.mesh.rotation.y = enemyState.yaw + Math.PI;
+      botAmp += ((enemyState.moving ? 1 : 0) - botAmp) * Math.min(1, dt * 8);
+      if (enemyState.moving) botWalkT += dt * 9;
+    }
+
+    socket.on('welcome', ({ side, peer }) => {
+      mySide = side;
+      mySign = side === 'A' ? 1 : -1;
+      playerPos.set(3 * mySign, 0, 0);
+      botPos.set(-3 * mySign, 0, 0);
+      peerHere = peer;
+      setNetStatus(peer
+        ? `Bạn là bên ${side === 'A' ? 'A (phải)' : 'B (trái)'}. Đã có 2 người chơi.`
+        : `Bạn là bên ${side === 'A' ? 'A (phải)' : 'B (trái)'}. Đang chờ người thứ 2...`);
+    });
+
+    socket.on('full', () => setNetStatus('Phòng đã đủ 2 người, thử lại sau.'));
+
+    socket.on('peerJoined', () => {
+      peerHere = true;
+      // Xóa cục cứt của khu vực đối phương (bên kia sẽ tự sinh cục của họ)
+      for (let i = poops.length - 1; i >= 0; i--) {
+        if (poops[i].position.x * mySign < 0) {
+          poops[i].removeFromParent();
+          poops.splice(i, 1);
+        }
+      }
+      setNetStatus(`Bạn là bên ${mySide}. Đã có 2 người chơi.`);
+    });
+
+    socket.on('peerLeft', () => {
+      peerHere = false;
+      enemyState = null;
+      setNetStatus('Đối thủ đã thoát, máy chơi thay.');
+    });
+
+    socket.on('peerState', (d) => { enemyState = d; });
+
+    // Đối thủ ném: dựng lại cục cứt và mô phỏng đường bay giống như bên họ
+    socket.on('peerThrow', (d) => {
+      const mesh = makePoopFromParams(d.params, d.typeIndex);
+      mesh.userData.id = d.id;
+      mesh.position.set(d.start[0], d.start[1], d.start[2]);
+      mesh.rotation.y = Math.random() * Math.PI * 2;
+      scene.add(mesh);
+      thrown.push({ mesh, vel: new THREE.Vector3(d.vel[0], d.vel[1], d.vel[2]), owner: 'peer' });
+    });
+
+    // Có cục trúng người: xóa cục đang bay và dính vết bẩn lên đúng người bị trúng
+    socket.on('hitFx', (d) => {
+      const idx = thrown.findIndex((t) => t.mesh.userData.id === d.id);
+      if (idx >= 0) {
+        thrown[idx].mesh.removeFromParent();
+        thrown.splice(idx, 1);
+      }
+      const who = d.victim === mySide ? 'player' : 'bot';
+      addSplatOnBody(who, new THREE.Vector3(d.pos[0], d.pos[1], d.pos[2]), d.typeIndex);
+    });
+
+    // Máu của hai bên do máy chủ giữ
+    socket.on('hp', (hp) => {
+      if (!mySide) return;
+      const enemySide = mySide === 'A' ? 'B' : 'A';
+      health.player = hp[mySide];
+      health.bot = hp[enemySide];
+      updateHealthBars();
+      if (!gameOver) {
+        if (health.player <= 0) endGame('lose');
+        else if (health.bot <= 0) endGame('win');
+      }
+    });
+
+    setInterval(() => {
+      if (peerHere && socket.connected) {
+        socket.emit('state', { x: playerPos.x, z: playerPos.z, yaw, moving: lastMoving });
+      }
+    }, 66);
+
     // ===== 11b. Ném cục cứt bằng thanh lực =====
     const MAX_CHARGE_TIME = 1.5; // giây để nạp đầy lực
     const MIN_THROW_SPEED = 4;   // lực yếu nhất (m/giây)
@@ -1373,7 +1511,10 @@
       mesh.scale.setScalar(POOP_TYPES[mesh.userData.typeIndex].scale);
       scene.attach(mesh);
       const vel = throwVelocity(speed, mesh.position);
-      thrown.push({ mesh, vel, owner: 'player' });
+      mesh.userData.id = netId();
+      const item = { mesh, vel, owner: 'player' };
+      thrown.push(item);
+      if (peerHere) emitThrow(item);
     }
 
     function updateThrown(dt) {
@@ -1506,6 +1647,7 @@
       if (keys.KeyA) move.sub(flatRight());
 
       const moving = move.lengthSq() > 0;
+      lastMoving = moving;
       if (moving) {
         move.normalize();
         playerMomentum.copy(move).multiplyScalar(4);
@@ -1523,7 +1665,7 @@
         playerVelY = 0;
         onGround = true;
       }
-      playerPos.x = clamp(playerPos.x, 0.4, LIMIT);
+      playerPos.x = mySign > 0 ? clamp(playerPos.x, 0.4, LIMIT) : clamp(playerPos.x, -LIMIT, -0.4);
       playerPos.z = clamp(playerPos.z, -LIMIT, LIMIT);
 
       // Nhân vật quay mặt theo hướng nhìn (mô hình hướng về +z nên cộng thêm PI)
@@ -1558,6 +1700,7 @@
       updateHeld();
       updateTool();
       botUpdate(dt);
+      netUpdate(dt);
       botAnimate(dt);
       updateStatus();
       updateHint();
