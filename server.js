@@ -15,7 +15,6 @@ const DAMAGE = [10, 15, 18]; // cục nhỏ nhất, vừa, to nhất
 const app = express();
 app.use(express.static(__dirname));
 app.get('/', (req, res) => res.sendFile(path.join(__dirname, 'game.html')));
-app.get('/test', (req, res) => res.sendFile(path.join(__dirname, 'online-test.html')));
 
 const server = http.createServer(app);
 const io = new Server(server, { cors: { origin: '*' } });
