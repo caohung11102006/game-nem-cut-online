@@ -76,7 +76,7 @@
     Đứng gần cục cứt, nhìn vào nó, khi có gợi ý thì bấm <b>E</b> để nhặt<br>
     <b>V</b>: đổi góc nhìn (hiện tại: <span id="view">thứ nhất</span>)<br>
     Đang cầm cục cứt: <b>giữ chuột trái</b> để nạp lực, <b>thả ra</b> để ném<br>
-    Cục cứt khu vực bạn: <span id="count">0</span> &nbsp;|&nbsp; khu vực máy: <span id="botcount">0</span><br>
+    Cục cứt khu vực bạn: <span id="count">0</span> &nbsp;|&nbsp; khu vực đối thủ: <span id="botcount">0</span><br>
     <span id="netStatus">Đang chơi với máy</span><br>
     Ném cục cứt <b>trúng người</b> đối phương để trừ máu (mỗi người 200 máu)<br>
     Đã dọn bằng hót: <span id="cleaned">0</span><br>
@@ -88,7 +88,7 @@
   <div id="powerWrap"><div id="powerFill"></div></div>
   <div id="hpWrap">
     <div class="hp"><span>Bạn</span><div class="bar"><div id="hpPlayer" class="fill"></div></div></div>
-    <div class="hp"><span>Máy</span><div class="bar"><div id="hpBot" class="fill"></div></div></div>
+    <div class="hp"><span id="oppName">Máy</span><div class="bar"><div id="hpBot" class="fill"></div></div></div>
   </div>
   <div id="gameover"><div id="goTitle">KHU VỰC ĐÃ ĐẦY!<br>BẠN THUA</div><div class="sub">Bấm R để chơi lại</div></div>
   <div id="start">Bấm vào đây để bắt đầu</div>
@@ -111,10 +111,13 @@
     const POOP_SCALE = 0.35;
     const MAX_HP = 200;          // máu tối đa của mỗi người
     const MAX_POOPS = 10;
+    const GAME_VERSION = 2;      // phải trùng với GAME_VERSION trong server.js, lệch là báo bản cũ
+    let versionOk = true;        // false khi file game.html và server.js không cùng bản
     let mySign = 1;            // +1 là bên A (phải vạch), -1 là bên B (trái vạch)
     let peerHere = false;      // true khi đang có người thật ở phòng
     let enemyState = null;     // vị trí đối thủ nhận từ máy chủ
     let lastMoving = false;
+    const netPoops = new Map();   // id -> mesh cục cứt do máy chủ sinh
     const EYE_HEIGHT = 1.6;
     const VIEW_NAMES = ['thứ nhất', 'thứ ba', 'từ trên xuống', 'nhìn mặt'];
 
@@ -934,14 +937,9 @@
     let held = null;
 
     function spawnPoop() {
-      if (peerHere) {
-        // Có người thật: chỉ sinh cục cứt ở khu vực của mình
-        if (mySign > 0) spawnPoopAt(0.5, 8);
-        else spawnPoopAt(-8, -0.5);
-      } else {
-        spawnPoopAt(0.5, 8);     // khu vực của bạn
-        spawnPoopAt(-8, -0.5);   // khu vực của máy
-      }
+      if (peerHere) return;        // có người thật thì máy chủ sinh cho cả hai bên
+      spawnPoopAt(0.5, 8);         // khu vực của bạn
+      spawnPoopAt(-8, -0.5);       // khu vực của máy
     }
 
     function spawnPoopAt(xMin, xMax) {
@@ -995,6 +993,7 @@
         held.scale.setScalar(POOP_TYPES[held.userData.typeIndex].scale);
         addStain(x, z, held.userData.typeIndex);
         poops.push(held);
+        if (peerHere) socket.emit('drop', { id: held.userData.id, x, z });
         held = null;
       } else {
         const target = getTargetPoop();
@@ -1002,6 +1001,7 @@
           held = target;
           held.scale.setScalar(POOP_TYPES[held.userData.typeIndex].scale * 0.7);
           poops.splice(poops.indexOf(held), 1);
+          if (peerHere) socket.emit('pick', { id: held.userData.id });
         }
       }
     }
@@ -1071,16 +1071,19 @@
 
     // Cục cứt trúng người: trừ máu theo loại, dính vết bẩn
     function applyHit(who, mesh) {
+      const typeIndex = mesh.userData.typeIndex;
       if (peerHere) {
-        socket.emit('hit', {
+        // Chơi online: chỉ bên BỊ TRÚNG tự báo lên máy chủ, vì bên đó biết chính xác
+        // vị trí của mình (bên ném thấy đối thủ bị trễ mạng nên hay báo trượt)
+        if (who !== 'player' || !mesh.userData.id) return;
+        socket.emit('tookHit', {
           id: mesh.userData.id,
-          typeIndex: mesh.userData.typeIndex,
+          typeIndex,
           pos: [mesh.position.x, mesh.position.y, mesh.position.z],
         });
         mesh.removeFromParent();
         return;
       }
-      const typeIndex = mesh.userData.typeIndex;
       const hitPoint = mesh.position.clone();
       health[who] = Math.max(0, health[who] - POOP_TYPES[typeIndex].damage);
       mesh.removeFromParent();
@@ -1089,13 +1092,12 @@
       if (health[who] <= 0 && !gameOver) endGame(who === 'player' ? 'lose' : 'win');
     }
 
-    // Kiểm tra cục cứt đang bay có trúng người đối phương không
+    // Kiểm tra cục cứt đang bay có trúng người không
     function checkHit(t) {
-      if (t.owner === 'peer') return null;
       const p = t.mesh.position;
       const who = t.owner === 'player' ? 'bot' : 'player';
       const c = who === 'player' ? playerPos : botPos;
-      const near = Math.hypot(p.x - c.x, p.z - c.z) < 0.45;
+      const near = Math.hypot(p.x - c.x, p.z - c.z) < 0.5;
       return near && p.y > 0.1 && p.y < 1.8 ? who : null;
     }
     const gameoverEl = document.getElementById('gameover');
@@ -1151,14 +1153,18 @@
       if (!target) return;
       poops.splice(poops.indexOf(target), 1);
       target.removeFromParent();
+      if (peerHere) socket.emit('scoop', { id: target.userData.id });
       cleaned++;
       cleanedEl.textContent = cleaned;
     }
 
-    // Đếm cục cứt trong khu vực, thua khi đầy
+    // Đếm cục cứt trong khu vực của mình và khu vực bên kia
+    // (bên B đứng ở nửa trái nên phải nhân với mySign, không dùng x >= 0 cố định)
     function updateStatus() {
-      const mine = countSide('player');
-      const theirs = countSide('bot');
+      let mine = 0, theirs = 0;
+      const count = (x) => { if (x * mySign > 0) mine++; else theirs++; };
+      for (const p of poops) count(p.position.x);
+      for (const f of falling) count(f.mesh.position.x);
       countEl.textContent = mine;
       document.getElementById('botcount').textContent = theirs;
       updateHealthBars();
@@ -1397,95 +1403,143 @@
       const k = Math.min(1, dt * 12);
       botPos.x += (enemyState.x - botPos.x) * k;
       botPos.z += (enemyState.z - botPos.z) * k;
+      botPos.y = enemyState.y || 0;
       botConan.mesh.rotation.y = enemyState.yaw + Math.PI;
       botAmp += ((enemyState.moving ? 1 : 0) - botAmp) * Math.min(1, dt * 8);
       if (enemyState.moving) botWalkT += dt * 9;
     }
 
-    socket.on('welcome', ({ side, peer }) => {
+    socket.on('welcome', ({ side, gameVersion }) => {
       mySide = side;
       mySign = side === 'A' ? 1 : -1;
       playerPos.set(3 * mySign, 0, 0);
       botPos.set(-3 * mySign, 0, 0);
-      peerHere = peer;
-      if (peer) {
-        // Xóa cục cứt của khu vực đối phương đã sinh trước khi vào phòng
-        for (let i = poops.length - 1; i >= 0; i--) {
-          if (poops[i].position.x * mySign < 0) {
-            poops[i].removeFromParent();
-            poops.splice(i, 1);
-          }
-        }
-        for (let i = falling.length - 1; i >= 0; i--) {
-          if (falling[i].mesh.position.x * mySign < 0) {
-            falling[i].mesh.removeFromParent();
-            falling.splice(i, 1);
-          }
-        }
+      versionOk = gameVersion === GAME_VERSION;
+      if (!versionOk) {
+        setNetStatus('⚠ game.html đang mở là bản cũ, không khớp server.js. Hãy chép game.html mới vào cùng thư mục máy chủ rồi nhấn Ctrl+F5.');
+      } else {
+        setNetStatus(`Bạn là bên ${side === 'A' ? 'A (phải)' : 'B (trái)'}. Đang kết nối...`);
       }
-      setNetStatus(peer
-        ? `Bạn là bên ${side === 'A' ? 'A (phải)' : 'B (trái)'}. Đã có 2 người chơi.`
-        : `Bạn là bên ${side === 'A' ? 'A (phải)' : 'B (trái)'}. Đang chờ người thứ 2...`);
     });
 
     socket.on('full', () => setNetStatus('Phòng đã đủ 2 người, thử lại sau.'));
 
-    // Máy chủ báo số người trong phòng cho cả hai bên, nên hai máy luôn khớp nhau
-    function clearEnemySidePoops() {
-      for (let i = poops.length - 1; i >= 0; i--) {
-        if (poops[i].position.x * mySign < 0) { poops[i].removeFromParent(); poops.splice(i, 1); }
-      }
-      for (let i = falling.length - 1; i >= 0; i--) {
-        if (falling[i].mesh.position.x * mySign < 0) { falling[i].mesh.removeFromParent(); falling.splice(i, 1); }
-      }
+    // Xóa mọi cục cứt đang có (dùng khi vào phòng hoặc khi người kia rời phòng)
+    function clearAllPoops() {
+      [...poops, ...falling.map(f => f.mesh), ...thrown.map(t => t.mesh)].forEach((m) => m.removeFromParent());
+      poops.length = 0;
+      falling.length = 0;
+      thrown.length = 0;
+      if (held) { held.removeFromParent(); held = null; }
+      if (botHeld) { botHeld.removeFromParent(); botHeld = null; }
+      netPoops.clear();
     }
 
+    // Máy chủ báo số người trong phòng cho cả hai bên, nên hai máy luôn khớp nhau
     socket.on('roomStatus', ({ count }) => {
       if (!mySide) return;
       const nowHere = count >= 2;
-      if (nowHere && !peerHere) clearEnemySidePoops();
+      if (nowHere !== peerHere) clearAllPoops();
       peerHere = nowHere;
+      document.getElementById('oppName').textContent = nowHere ? 'Đối thủ' : 'Máy';
+      if (!versionOk) return;
       setNetStatus(nowHere
         ? `Bạn là bên ${mySide}. Đã có 2 người chơi.`
         : `Bạn là bên ${mySide}. Đang chờ người thứ 2...`);
     });
 
-    socket.on('peerJoined', () => {
-      peerHere = true;
-      // Xóa cục cứt của khu vực đối phương (bên kia sẽ tự sinh cục của họ)
-      for (let i = poops.length - 1; i >= 0; i--) {
-        if (poops[i].position.x * mySign < 0) {
-          poops[i].removeFromParent();
-          poops.splice(i, 1);
-        }
-      }
-      setNetStatus(`Bạn là bên ${mySide}. Đã có 2 người chơi.`);
+    socket.on('peerLeft', () => {
+      enemyState = null;
+      if (botHeld) { botHeld.removeFromParent(); botHeld = null; }
     });
 
-    socket.on('peerLeft', () => {
-      peerHere = false;
-      enemyState = null;
-      setNetStatus('Đối thủ đã thoát, máy chơi thay.');
+    // Bỏ một cục khỏi mọi danh sách đang chứa nó (tránh 1 cục nằm ở 2 chỗ cùng lúc)
+    function detachFromLists(mesh) {
+      const pi = poops.indexOf(mesh);
+      if (pi >= 0) poops.splice(pi, 1);
+      const fi = falling.findIndex(f => f.mesh === mesh);
+      if (fi >= 0) falling.splice(fi, 1);
+      for (let i = thrown.length - 1; i >= 0; i--) {
+        if (thrown[i].mesh === mesh) thrown.splice(i, 1);
+      }
+      if (botHeld === mesh) botHeld = null;
+      if (held === mesh) held = null;
+    }
+
+    // Máy chủ sinh một cục cứt: cả hai máy cùng tạo và cùng cho rơi
+    socket.on('spawn', (d) => {
+      if (netPoops.has(d.id)) return;
+      const mesh = makePoopFromParams(d.params, d.typeIndex);
+      mesh.userData.id = d.id;
+      mesh.position.set(d.x, DROP_HEIGHT, d.z);
+      mesh.rotation.y = d.rot;
+      scene.add(mesh);
+      falling.push({ mesh, vy: 0 });
+      netPoops.set(d.id, mesh);
+    });
+
+    // Người kia cầm cục cứt: hiện ở tay họ
+    socket.on('enemyPick', ({ id }) => {
+      const mesh = netPoops.get(id);
+      if (!mesh) return;
+      detachFromLists(mesh);
+      if (botHeld && botHeld !== mesh) botHeld.removeFromParent();
+      botHeld = mesh;
+      mesh.scale.setScalar(POOP_TYPES[mesh.userData.typeIndex].scale * 0.7);
+    });
+
+    // Người kia bỏ cục cứt xuống
+    socket.on('enemyDrop', ({ id, x, z }) => {
+      const mesh = netPoops.get(id);
+      if (!mesh) return;
+      detachFromLists(mesh);
+      if (mesh.parent) scene.attach(mesh); else scene.add(mesh);
+      mesh.position.set(x, 0, z);
+      mesh.rotation.set(0, Math.random() * Math.PI * 2, 0);
+      mesh.scale.setScalar(POOP_TYPES[mesh.userData.typeIndex].scale);
+      addStain(x, z, mesh.userData.typeIndex);
+      poops.push(mesh);
+    });
+
+    // Người kia dọn cục cứt bằng hót
+    socket.on('enemyScoop', ({ id }) => {
+      const mesh = netPoops.get(id);
+      if (!mesh) return;
+      detachFromLists(mesh);
+      mesh.removeFromParent();
+      netPoops.delete(id);
     });
 
     socket.on('peerState', (d) => { enemyState = d; });
 
-    // Đối thủ ném: dựng lại cục cứt và mô phỏng đường bay giống như bên họ
+    // Người kia ném: cục cứt bay đúng quỹ đạo như bên họ
     socket.on('peerThrow', (d) => {
-      const mesh = makePoopFromParams(d.params, d.typeIndex);
-      mesh.userData.id = d.id;
+      let mesh = netPoops.get(d.id);
+      if (!mesh) {
+        mesh = makePoopFromParams(d.params, d.typeIndex);
+        mesh.userData.id = d.id;
+        netPoops.set(d.id, mesh);
+      }
+      detachFromLists(mesh);   // bỏ bản cũ (đang bay / đang nằm) trước khi ném lại
+      if (mesh.parent) scene.attach(mesh); else scene.add(mesh);
       mesh.position.set(d.start[0], d.start[1], d.start[2]);
-      mesh.rotation.y = Math.random() * Math.PI * 2;
-      scene.add(mesh);
+      mesh.scale.setScalar(POOP_TYPES[mesh.userData.typeIndex].scale);
       thrown.push({ mesh, vel: new THREE.Vector3(d.vel[0], d.vel[1], d.vel[2]), owner: 'peer' });
     });
 
-    // Có cục trúng người: xóa cục đang bay và dính vết bẩn lên đúng người bị trúng
+    // Có cục trúng người: xóa cục đó khỏi cả hai bên và dính vết bẩn lên đúng người bị trúng
     socket.on('hitFx', (d) => {
-      const idx = thrown.findIndex((t) => t.mesh.userData.id === d.id);
-      if (idx >= 0) {
-        thrown[idx].mesh.removeFromParent();
-        thrown.splice(idx, 1);
+      const mesh = netPoops.get(d.id);
+      if (mesh) {
+        detachFromLists(mesh);
+        mesh.removeFromParent();
+        netPoops.delete(d.id);
+      } else {
+        const idx = thrown.findIndex((t) => t.mesh.userData.id === d.id);
+        if (idx >= 0) {
+          thrown[idx].mesh.removeFromParent();
+          thrown.splice(idx, 1);
+        }
       }
       const who = d.victim === mySide ? 'player' : 'bot';
       addSplatOnBody(who, new THREE.Vector3(d.pos[0], d.pos[1], d.pos[2]), d.typeIndex);
@@ -1506,7 +1560,7 @@
 
     setInterval(() => {
       if (peerHere && socket.connected) {
-        socket.emit('state', { x: playerPos.x, z: playerPos.z, yaw, moving: lastMoving });
+        socket.emit('state', { x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw, moving: lastMoving });
       }
     }, 66);
 
@@ -1546,7 +1600,7 @@
       mesh.scale.setScalar(POOP_TYPES[mesh.userData.typeIndex].scale);
       scene.attach(mesh);
       const vel = throwVelocity(speed, mesh.position);
-      mesh.userData.id = netId();
+      if (!mesh.userData.id) mesh.userData.id = netId();
       const item = { mesh, vel, owner: 'player' };
       thrown.push(item);
       if (peerHere) emitThrow(item);
@@ -1573,11 +1627,14 @@
           t.vel.z = 0;
         }
 
-        const hitWho = checkHit(t);
-        if (hitWho) {
-          thrown.splice(i, 1);
-          applyHit(hitWho, t.mesh);
-          continue;
+        // Online: cục mình ném thì bên kia tự báo trúng; ở đây chỉ kiểm tra cục của người kia bay tới
+        if (!peerHere || t.owner === 'peer') {
+          const hitWho = checkHit(t);
+          if (hitWho) {
+            thrown.splice(i, 1);
+            applyHit(hitWho, t.mesh);
+            continue;
+          }
         }
 
         // Chạm đất thì thành vết bẩn và có thể nhặt lại
