@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Bước 1: Nhân vật và nhặt vật</title>
+  <title>CONAN NÉM CỨT</title>
   <style>
     body { margin: 0; overflow: hidden; background: #000; font-family: Arial, sans-serif; }
     #crosshair {
@@ -31,10 +31,53 @@
       padding: 8px 12px; border-radius: 6px; font-size: 14px; line-height: 1.6;
     }
     #start {
-      position: fixed; inset: 0; display: flex;
+      position: fixed; inset: 0; display: none; flex-direction: column; gap: 10px;
       align-items: center; justify-content: center;
-      background: rgba(0,0,0,0.6); color: #fff; font-size: 22px; cursor: pointer;
+      background: rgba(0,0,0,0.6); color: #fff; font-size: 22px; cursor: pointer; z-index: 5;
     }
+    #start small { font-size: 14px; color: #c9d4e6; }
+    /* Trang chủ: chọn chế độ chơi và map */
+    #menu {
+      position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      background: radial-gradient(circle at 50% 35%, rgba(10,24,52,0.15), rgba(0,0,0,0.62));
+      color: #fff; z-index: 10;
+    }
+    .menu-card {
+      width: min(94vw, 680px); padding: 22px 28px 16px; border-radius: 18px;
+      background: rgba(10, 16, 30, 0.72); border: 1px solid rgba(255,255,255,0.18);
+      box-shadow: 0 20px 60px rgba(0,0,0,0.55); text-align: center;
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+    }
+    .menu-card h1 {
+      margin: 0 0 4px; font-size: 40px; letter-spacing: 2px;
+      background: linear-gradient(90deg, #7ee8fa, #ffd166, #ff7b7b);
+      -webkit-background-clip: text; background-clip: text; color: transparent;
+    }
+    .menu-card .sub { margin: 0 0 20px; color: #b9c6dd; font-size: 15px; }
+    .menu-row { display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; }
+    .big {
+      flex: 1 1 220px; padding: 16px 18px; font-size: 18px; font-weight: bold; color: #fff;
+      border: none; border-radius: 12px; cursor: pointer; transition: transform .12s;
+    }
+    .big:hover { transform: translateY(-2px); }
+    #btnSolo { background: linear-gradient(135deg, #22c55e, #0f9d58); box-shadow: 0 8px 22px rgba(34,197,94,0.35); }
+    #btnOnline { background: linear-gradient(135deg, #3b82f6, #8b5cf6); box-shadow: 0 8px 22px rgba(59,130,246,0.35); }
+    #mapPick, #onlinePanel { margin-top: 18px; font-size: 14px; color: #b9c6dd; }
+    #mapPick { display: flex; gap: 8px; justify-content: center; align-items: center; flex-wrap: wrap; }
+    .mapBtn {
+      padding: 8px 14px; border-radius: 999px; border: 1px solid rgba(255,255,255,0.25);
+      background: rgba(255,255,255,0.08); color: #fff; cursor: pointer; font-size: 14px;
+    }
+    .mapBtn.active { background: #ffd166; color: #1b1b1b; border-color: #ffd166; font-weight: bold; }
+    #onlinePanel { display: none; }
+    #onlineStatus { font-size: 15px; color: #cfe0ff; min-height: 22px; }
+    #btnEnter {
+      margin-top: 12px; display: none; padding: 14px 30px; font-size: 18px; font-weight: bold;
+      color: #1b1b1b; background: linear-gradient(135deg, #ffd166, #ff9f43);
+      border: none; border-radius: 12px; cursor: pointer;
+    }
+    .help { margin-top: 20px; font-size: 13px; color: #9fb0c8; line-height: 1.7; text-align: left; }
+    .help b { color: #e6eefc; }
     #powerWrap {
       position: fixed; bottom: 40px; left: 50%; transform: translateX(-50%);
       width: 280px; height: 22px; display: none;
@@ -62,17 +105,76 @@
       width: 420px; color: #fff; font-size: 14px; text-shadow: 0 0 3px #000;
     }
     .hp { display: flex; align-items: center; gap: 8px; margin: 4px 0; }
-    .hp span { width: 36px; }
+    .hp span { width: 78px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .bar {
       flex: 1; height: 16px; background: rgba(0,0,0,0.5);
       border: 2px solid #fff; border-radius: 8px; overflow: hidden;
     }
     .fill { height: 100%; width: 100%; background: linear-gradient(90deg, #ef4444, #22c55e); }
+    /* ----- Trang chủ mới: tên, luật map, nút phụ ----- */
+    #nameRow { margin: 0 0 14px; font-size: 14px; color: #b9c6dd; }
+    #nameInput {
+      margin-left: 8px; padding: 7px 10px; width: 150px; border-radius: 8px;
+      border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); color: #fff; font-size: 15px;
+    }
+    #mapRule { margin-top: 8px; font-size: 13px; color: #ffd166; min-height: 18px; }
+    #btnFallback {
+      margin: 10px 0 0 10px; padding: 12px 18px; font-size: 15px; border-radius: 10px;
+      border: 1px solid rgba(255,255,255,0.3); background: rgba(255,255,255,0.1); color: #fff; cursor: pointer; display: none;
+    }
+    #topBtns { position: fixed; top: 10px; right: 10px; display: flex; gap: 8px; z-index: 20; }
+    #topBtns button {
+      width: 42px; height: 42px; border-radius: 10px; border: 1px solid rgba(255,255,255,0.3);
+      background: rgba(0,0,0,0.5); color: #fff; font-size: 20px; cursor: pointer;
+    }
+    /* ----- HUD mới: lách né, gió, số sát thương, thông báo ----- */
+    #dashHud {
+      position: fixed; bottom: 14px; left: 14px; color: #fff; font-size: 13px;
+      background: rgba(0,0,0,0.5); padding: 6px 10px; border-radius: 6px;
+    }
+    #dashHud.cool { color: #9fb0c8; }
+    #windHud {
+      position: fixed; top: 64px; right: 10px; display: none; color: #fff; font-size: 14px;
+      background: rgba(0,0,0,0.5); padding: 6px 10px; border-radius: 6px;
+    }
+    #fxLayer { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+    .dmg {
+      position: absolute; left: 0; top: 0; font-weight: bold; font-size: 26px; color: #fff;
+      text-shadow: 0 2px 0 #000, 0 0 8px rgba(0,0,0,0.8); will-change: transform, opacity;
+    }
+    .dmg.crit { font-size: 38px; color: #ffb020; text-shadow: 0 2px 0 #5a2a00, 0 0 12px rgba(255,120,0,0.9); }
+    #announce {
+      position: fixed; top: 28%; left: 50%; transform: translate(-50%, -50%) scale(0.6);
+      font-size: 40px; font-weight: bold; color: #ffd166; white-space: nowrap; pointer-events: none;
+      text-shadow: 0 3px 0 #000, 0 0 16px rgba(0,0,0,0.8); opacity: 0; transition: opacity .15s, transform .15s; z-index: 6;
+    }
+    #announce.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+    #announce.bad { color: #ff6b6b; }
+    #hitFlash {
+      position: fixed; inset: 0; pointer-events: none; z-index: 3;
+      box-shadow: inset 0 0 120px 40px rgba(255, 40, 40, 0.75); opacity: 0;
+    }
+    #hitFlash.on { animation: hitflash 0.45s ease-out; }
+    @keyframes hitflash { 0% { opacity: 1; } 100% { opacity: 0; } }
+    #screenSplash { position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 3; }
+    #screenSplash .drop {
+      position: absolute; background: radial-gradient(circle at 35% 30%, #9a6a3f, #3d2614);
+      border-radius: 50% 50% 45% 45%; filter: blur(0.6px); opacity: 0;
+      animation: drip 1.7s ease-in forwards;
+    }
+    @keyframes drip {
+      0% { transform: translate(0, -40px) scale(0.5); opacity: 0; }
+      15% { opacity: 0.9; }
+      100% { transform: translate(var(--dx), 75vh) scale(1.15); opacity: 0; }
+    }
+    /* Ở trang chủ thì ẩn HUD để lộ cảnh 3D demo phía sau */
+    body.in-menu #info, body.in-menu #hpWrap, body.in-menu #crosshair, body.in-menu #hint,
+    body.in-menu #dashHud, body.in-menu #powerWrap, body.in-menu #powerLabel, body.in-menu #windHud { display: none !important; }
   </style>
 </head>
-<body>
+<body class="in-menu">
   <div id="info">
-    WASD: đi lại | Chuột: nhìn xung quanh | ESC: thoát chuột<br>
+    WASD: đi lại | Chuột: nhìn xung quanh | ESC: thoát chuột | <b>Shift</b>: lách né<br>
     Đứng gần cục cứt, nhìn vào nó, khi có gợi ý thì bấm <b>E</b> để nhặt<br>
     <b>V</b>: đổi góc nhìn (hiện tại: <span id="view">thứ nhất</span>)<br>
     Đang cầm cục cứt: <b>giữ chuột trái</b> để nạp lực, <b>thả ra</b> để ném<br>
@@ -80,18 +182,61 @@
     <span id="netStatus">Đang chơi với máy</span><br>
     Ném cục cứt <b>trúng người</b> đối phương để trừ máu (mỗi người 200 máu)<br>
     Đã dọn bằng hót: <span id="cleaned">0</span><br>
-    <b>Q</b>: cầm / bỏ hót (đang cầm hót, bấm <b>E</b> gần cục cứt để dọn)
+    <b>Q</b>: cầm / bỏ hót (đang cầm hót, bấm <b>E</b> gần cục cứt để dọn)<br>
+    Map: <span id="mapName">Sân đất ban ngày</span>
   </div>
   <div id="crosshair"></div>
   <div id="hint"><span class="key">E</span><span id="hintText">Nhặt</span></div>
   <div id="powerLabel">Lực ném</div>
   <div id="powerWrap"><div id="powerFill"></div></div>
   <div id="hpWrap">
-    <div class="hp"><span>Bạn</span><div class="bar"><div id="hpPlayer" class="fill"></div></div></div>
+    <div class="hp"><span id="myName">Bạn</span><div class="bar"><div id="hpPlayer" class="fill"></div></div></div>
     <div class="hp"><span id="oppName">Máy</span><div class="bar"><div id="hpBot" class="fill"></div></div></div>
   </div>
+  <div id="dashHud">Shift: lách né</div>
+  <div id="windHud"></div>
+  <div id="fxLayer"></div>
+  <div id="hitFlash"></div>
+  <div id="screenSplash"></div>
+  <div id="announce"></div>
+  <div id="topBtns">
+    <button id="btnSound" title="Bật / tắt âm thanh">🔊</button>
+    <button id="btnFull" title="Toàn màn hình">⛶</button>
+  </div>
   <div id="gameover"><div id="goTitle">KHU VỰC ĐÃ ĐẦY!<br>BẠN THUA</div><div class="sub">Bấm R để chơi lại</div></div>
-  <div id="start">Bấm vào đây để bắt đầu</div>
+  <div id="start">Bấm vào đây để chơi tiếp<small>Muốn về trang chủ: nhấn F5 tải lại trang</small></div>
+
+  <div id="menu">
+    <div class="menu-card">
+      <h1>CONAN NÉM CỨT</h1>
+      <p class="sub">Nhặt – Ngắm – Ném · 1v1 · mỗi người 200 máu</p>
+      <div id="nameRow">Tên của bạn: <input id="nameInput" maxlength="14" autocomplete="off"></div>
+      <div class="menu-row">
+        <button id="btnSolo" class="big">▶ Chơi ngay</button>
+        <button id="btnOnline" class="big">🌐 Chơi với bạn (online)</button>
+      </div>
+      <div id="mapPick">
+        <span>Map:</span>
+        <button class="mapBtn active" data-map="0">Sân đất ban ngày</button>
+        <button class="mapBtn" data-map="1">Hoàng hôn</button>
+        <button class="mapBtn" data-map="2">Đêm trăng</button>
+        <button class="mapBtn" data-map="3">Bể bơi</button>
+        <button class="mapBtn" data-map="4">Sân thượng gió lớn</button>
+        <button class="mapBtn" data-map="5">Phố chợ giờ cao điểm</button>
+      </div>
+      <div id="mapRule"></div>
+      <div id="onlinePanel">
+        <div id="onlineStatus">Đang kết nối máy chủ...</div>
+        <button id="btnEnter">Vào trận</button>
+        <button id="btnFallback">Chơi với máy trong lúc chờ</button>
+      </div>
+      <div class="help">
+        <b>WASD</b> đi · <b>Chuột</b> nhìn · <b>Space</b> nhảy · <b>Shift</b> lách né · <b>V</b> đổi góc nhìn · <b>ESC</b> thả chuột<br>
+        <b>E</b> nhặt / bỏ cục cứt · <b>Q</b> cầm hót rồi <b>E</b> để dọn<br>
+        Đang cầm cục: <b>giữ chuột trái</b> nạp lực, <b>thả ra</b> để ném · ném trúng <b>đầu</b> gây sát thương cao hơn
+      </div>
+    </div>
+  </div>
 
   <script src="/socket.io/socket.io.js"></script>
   <script type="importmap">
@@ -111,9 +256,58 @@
     const POOP_SCALE = 0.35;
     const MAX_HP = 200;          // máu tối đa của mỗi người
     const MAX_POOPS = 10;
-    const GAME_VERSION = 2;      // phải trùng với GAME_VERSION trong server.js, lệch là báo bản cũ
+    const GAME_VERSION = 4;      // phải trùng với GAME_VERSION trong server.js, lệch là báo bản cũ
     let versionOk = true;        // false khi file game.html và server.js không cùng bản
+    let mode = null;           // null = đang ở trang chủ, 'solo' = đấu máy, 'online' = đấu với bạn
+    let playing = false;       // true khi đã khóa chuột vào game (đang điều khiển nhân vật)
     let mySign = 1;            // +1 là bên A (phải vạch), -1 là bên B (trái vạch)
+
+    // Các map: mỗi map có bảng màu riêng + phong cảnh riêng + luật chơi riêng (rule)
+    // rule: 'none' = thường, 'pool' = nền trơn + bóng nước tiếp tế, 'wind' = gió thổi lệch cục bay, 'market' = xe đẩy cản
+    const MAPS = [
+      {
+        name: 'Sân đất ban ngày', rule: 'none', desc: 'Sân quen thuộc, không có luật đặc biệt.',
+        sky: 0x87ceeb,
+        groundDark: [88, 68, 48], groundLight: [150, 126, 86], wall: 0xbbbbbb,
+        sun: 0xffffff, sunIntensity: 1.2, hemiSky: 0xffffff, hemiGround: 0x444444, hemiIntensity: 0.9,
+        fogNear: 22, fogFar: 62,
+      },
+      {
+        name: 'Hoàng hôn', rule: 'none', desc: 'Trời chiều đỏ cam, không có luật đặc biệt.',
+        sky: 0xff9d6b,
+        groundDark: [76, 46, 44], groundLight: [172, 106, 74], wall: 0xd9a184,
+        sun: 0xffb36b, sunIntensity: 1.6, hemiSky: 0xffd2b0, hemiGround: 0x5a2f2a, hemiIntensity: 0.75,
+        fogNear: 14, fogFar: 46,
+      },
+      {
+        name: 'Đêm trăng', rule: 'none', desc: 'Trời tối, ánh trăng xanh, không có luật đặc biệt.',
+        sky: 0x0d1b33,
+        groundDark: [28, 38, 54], groundLight: [72, 94, 120], wall: 0x5d6f8a,
+        sun: 0xb8d0ff, sunIntensity: 0.9, hemiSky: 0x9fb6e0, hemiGround: 0x10141f, hemiIntensity: 0.55,
+        fogNear: 10, fogFar: 40,
+      },
+      {
+        name: 'Bể bơi', rule: 'pool', desc: 'Nền ướt trơn trượt · mỗi 15 giây rơi bóng nước tiếp tế (sát thương cao).',
+        sky: 0x9fe3ff,
+        groundDark: [46, 128, 178], groundLight: [150, 214, 236], wall: 0xf2f6fb,
+        sun: 0xffffff, sunIntensity: 1.35, hemiSky: 0xe8f7ff, hemiGround: 0x2a4a5a, hemiIntensity: 0.95,
+        fogNear: 24, fogFar: 70,
+      },
+      {
+        name: 'Sân thượng gió lớn', rule: 'wind', desc: 'Cứ 10 giây gió đổi chiều, thổi lệch cục đang bay.',
+        sky: 0x7fb2e5,
+        groundDark: [96, 98, 104], groundLight: [172, 174, 180], wall: 0xcfd3d8,
+        sun: 0xfff4e0, sunIntensity: 1.4, hemiSky: 0xdfeeff, hemiGround: 0x4a4f58, hemiIntensity: 0.85,
+        fogNear: 18, fogFar: 55,
+      },
+      {
+        name: 'Phố chợ giờ cao điểm', rule: 'market', desc: 'Xe đẩy chạy ngang giữa sân làm lá chắn cản vật phẩm.',
+        sky: 0xffd9a0,
+        groundDark: [96, 80, 64], groundLight: [176, 150, 116], wall: 0xc9a27a,
+        sun: 0xffe0b0, sunIntensity: 1.3, hemiSky: 0xfff0dc, hemiGround: 0x5a4636, hemiIntensity: 0.85,
+        fogNear: 16, fogFar: 50,
+      },
+    ];
     let peerHere = false;      // true khi đang có người thật ở phòng
     let enemyState = null;     // vị trí đối thủ nhận từ máy chủ
     let lastMoving = false;
@@ -125,7 +319,10 @@
       { name: 'nâu',     tint: 0xffffff, scale: 1.0,  weight: 50, stainColor: 0x3d2614, stainSize: 0.45, damage: 10 },
       { name: 'nâu đậm', tint: 0xe0c09a, scale: 1.25, weight: 30, stainColor: 0x4a2f18, stainSize: 0.55, damage: 15 },
       { name: 'đen',     tint: 0x3a3430, scale: 1.5,  weight: 20, stainColor: 0x1a120b, stainSize: 0.65, damage: 18 },
+      // Bóng nước tiếp tế (chỉ xuất hiện ở map Bể bơi, không sinh ngẫu nhiên: weight 0)
+      { name: 'bóng nước', tint: 0xffffff, scale: 1.0, weight: 0, stainColor: 0x3fa9f5, stainSize: 1.0, damage: 28, water: true },
     ];
+    const typeOf = (i) => POOP_TYPES[i] || POOP_TYPES[0];
 
     // ===== 1. Cảnh, camera, ánh sáng và bóng đổ =====
     const scene = new THREE.Scene();
@@ -140,7 +337,8 @@
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     document.body.appendChild(renderer.domElement);
 
-    scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 0.9));
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x444444, 0.9);
+    scene.add(hemi);
     const sun = new THREE.DirectionalLight(0xffffff, 1.2);
     sun.position.set(5, 10, 4);
     sun.castShadow = true;
@@ -184,7 +382,7 @@
       return out;
     }
 
-    function makeGroundTextures(size) {
+    function makeGroundTextures(size, dark = [88, 68, 48], light = [150, 126, 86]) {
       const h = makeFbmField(size, 4, 5);
       const colorC = document.createElement('canvas');
       const roughC = document.createElement('canvas');
@@ -197,8 +395,6 @@
       const rImg = rCtx.createImageData(size, size);
       const hImg = hCtx.createImageData(size, size);
 
-      const dark = [88, 68, 48];
-      const light = [150, 126, 86];
       for (let i = 0; i < size * size; i++) {
         const t = h[i];
         const speckle = (Math.random() - 0.5) * 0.12;
@@ -233,17 +429,9 @@
     }
 
     // ===== 3. Khu vực: nền và tường =====
-    const groundTex = makeGroundTextures(512);
-    const ground = new THREE.Mesh(
-      new THREE.PlaneGeometry(20, 20),
-      new THREE.MeshStandardMaterial({
-        map: groundTex.map,
-        roughness: 1,
-        roughnessMap: groundTex.roughnessMap,
-        bumpMap: groundTex.bumpMap,
-        bumpScale: 0.04,
-      })
-    );
+    // Vật liệu nền đất để riêng để đổi màu theo map (xem applyMap bên dưới)
+    const groundMat = new THREE.MeshStandardMaterial({ roughness: 1, bumpScale: 0.04 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(20, 20), groundMat);
     ground.rotation.x = -Math.PI / 2;
     ground.receiveShadow = true;
     scene.add(ground);
@@ -260,6 +448,204 @@
     addWall(0, 10, 20, 0.4);
     addWall(-10, 0, 0.4, 20);
     addWall(10, 0, 0.4, 20);
+
+    // Đổi toàn bộ màu sắc / ánh sáng theo map đang chọn
+    let currentMapIndex = 0;
+
+    // ----- Phong cảnh xung quanh sân (cây, dù bể bơi, cờ, sạp chợ) -----
+    const decorYard = new THREE.Group();
+    const decorPool = new THREE.Group();
+    const decorRoof = new THREE.Group();
+    const decorMarket = new THREE.Group();
+    scene.add(decorYard, decorPool, decorRoof, decorMarket);
+    const flags = [];
+    (function buildDecor() {
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4a2b, roughness: 0.9 });
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x3f8f3f, roughness: 0.85 });
+      const leafMat2 = new THREE.MeshStandardMaterial({ color: 0x57a84a, roughness: 0.85 });
+      // Cây xanh quanh sân đất
+      const treeSpots = [[-12.5, -6], [-13, 4], [-12, 11], [12.5, -7], [13, 3], [12, 10.5], [-4, -13], [5, -13.2], [4, 13], [-5, 13.2]];
+      for (const [x, z] of treeSpots) {
+        const g = new THREE.Group();
+        const h = rand(1.8, 2.8);
+        const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.32, h, 10), trunkMat);
+        trunk.position.y = h / 2;
+        g.add(trunk);
+        const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(1.0, 1.5), 1), Math.random() < 0.5 ? leafMat : leafMat2);
+        crown.position.y = h + 0.6;
+        g.add(crown);
+        const crown2 = new THREE.Mesh(new THREE.IcosahedronGeometry(rand(0.6, 0.9), 1), leafMat2);
+        crown2.position.set(rand(-0.5, 0.5), h + 1.1, rand(-0.5, 0.5));
+        g.add(crown2);
+        g.position.set(x, 0, z);
+        decorYard.add(g);
+      }
+      // Dù che nắng quanh bể bơi
+      const umbrellaCols = [0xff6b6b, 0xffd166, 0x4ecdc4, 0xf78fb3];
+      const poleMat2 = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.4, metalness: 0.5 });
+      [[-12.5, -5], [-12.5, 5], [12.5, -5], [12.5, 5]].forEach(([x, z], i) => {
+        const g = new THREE.Group();
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 3.2, 8), poleMat2);
+        pole.position.y = 1.6;
+        g.add(pole);
+        const top = new THREE.Mesh(new THREE.ConeGeometry(1.7, 0.9, 12), new THREE.MeshStandardMaterial({ color: umbrellaCols[i % 4], roughness: 0.7 }));
+        top.position.y = 3.2;
+        g.add(top);
+        g.position.set(x, 0, z);
+        decorPool.add(g);
+      });
+      // Cờ chỉ gió + thùng điều hòa trên sân thượng
+      [[-10.2, -7], [-10.2, 7], [10.2, -7], [10.2, 7], [-3.5, -10.2], [3.5, 10.2]].forEach(([x, z], i) => {
+        const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2.2, 6), poleMat2);
+        pole.position.set(x, 3.6, z);
+        decorRoof.add(pole);
+        const flag = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 0.5), new THREE.MeshStandardMaterial({ color: umbrellaCols[i % 4], side: THREE.DoubleSide, roughness: 0.7 }));
+        flag.position.set(x + 0.48, 4.4, z);
+        decorRoof.add(flag);
+        flags.push(flag);
+      });
+      const acMat = new THREE.MeshStandardMaterial({ color: 0xd8dde3, roughness: 0.6 });
+      [[-12.5, -4], [12.5, 4], [-12.5, 6], [12.5, -6]].forEach(([x, z]) => {
+        const ac = new THREE.Mesh(new THREE.BoxGeometry(1.4, 1.0, 1.0), acMat);
+        ac.position.set(x, 0.5, z);
+        decorRoof.add(ac);
+      });
+      // Sạp chợ quanh phố chợ
+      const stallCols = [0xd9534f, 0x4f9d69, 0xe6a23c, 0x5b7fd6];
+      [[-12.8, -5], [-12.8, 5], [12.8, -5], [12.8, 5], [-4, -12.8], [4, 12.8]].forEach(([x, z], i) => {
+        const g = new THREE.Group();
+        const table = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.0, 1.4), new THREE.MeshStandardMaterial({ color: 0x8a5a32, roughness: 0.85 }));
+        table.position.y = 0.5;
+        g.add(table);
+        const awning = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.15, 1.9), new THREE.MeshStandardMaterial({ color: stallCols[i % 4], roughness: 0.7 }));
+        awning.position.y = 2.4;
+        g.add(awning);
+        for (const px of [-1.1, 1.1]) for (const pz of [-0.7, 0.7]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 1.4, 6), poleMat2);
+          post.position.set(px, 1.7, pz);
+          g.add(post);
+        }
+        g.position.set(x, 0, z);
+        decorMarket.add(g);
+      });
+      [decorYard, decorPool, decorRoof, decorMarket].forEach((d) => d.traverse((o) => {
+        if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; }
+      }));
+    })();
+
+    // ----- Vùng nước trơn (map Bể bơi): giẫm vào là trượt, đi chậm hơn -----
+    const wetMat = new THREE.MeshStandardMaterial({ color: 0x6fd3ff, transparent: true, opacity: 0.5, roughness: 0.05, metalness: 0.1, depthWrite: false });
+    const wetZones = [];
+    [[4.6, 4.4, 2.4], [-4.6, -4.4, 2.4], [4.4, -4.6, 2.0], [-4.4, 4.6, 2.0]].forEach(([x, z, r]) => {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(r, 36), wetMat);
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x, 0.018, z);
+      m.visible = false;
+      scene.add(m);
+      wetZones.push({ x, z, r, mesh: m });
+    });
+    function inWetZone(x, z) {
+      for (const w of wetZones) if (Math.hypot(x - w.x, z - w.z) < w.r) return true;
+      return false;
+    }
+
+    // ----- Xe đẩy chạy ngang giữa sân (map Phố chợ): làm lá chắn cản cục đang bay -----
+    const cartGroup = new THREE.Group();
+    cartGroup.visible = false;
+    scene.add(cartGroup);
+    const carts = [];
+    (function buildCarts() {
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x888888, roughness: 0.4, metalness: 0.5 });
+      const wheelMat = new THREE.MeshStandardMaterial({ color: 0x222222, roughness: 0.8 });
+      const roofMat = new THREE.MeshStandardMaterial({ color: 0xf2d27a, roughness: 0.8 });
+      [0xd9534f, 0x4f9d69].forEach((col) => {
+        const c = new THREE.Group();
+        const body = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 1.5), new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 }));
+        body.position.y = 0.75;
+        c.add(body);
+        const roof = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 1.7), roofMat);
+        roof.position.y = 1.9;
+        c.add(roof);
+        for (const [px, pz] of [[-0.45, -0.75], [0.45, -0.75], [-0.45, 0.75], [0.45, 0.75]]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.85, 6), poleMat);
+          post.position.set(px, 1.5, pz);
+          c.add(post);
+        }
+        for (const [px, pz] of [[-0.45, -0.5], [0.45, -0.5], [-0.45, 0.5], [0.45, 0.5]]) {
+          const w = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.1, 14), wheelMat);
+          w.rotation.z = Math.PI / 2;
+          w.position.set(px, 0.2, pz);
+          c.add(w);
+        }
+        c.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+        cartGroup.add(c);
+        carts.push(c);
+      });
+    })();
+    function cartridgeVz(i, tt) {
+      return i === 0 ? Math.cos(tt * 0.6) * 6.2 * 0.6 : Math.cos(tt * 0.75 + 1.3) * 6.5 * 0.75;
+    }
+    function updateCarts() {
+      if (MAPS[currentMapIndex].rule !== 'market') return;
+      const tt = Date.now() / 1000;
+      carts[0].position.set(0, 0, Math.sin(tt * 0.6) * 6.2);
+      carts[1].position.set(0, 0, Math.sin(tt * 0.75 + 1.3) * 6.5);
+    }
+    // Cục bay đụng xe đẩy thì bị hất ngược lại và văng theo chiều xe
+    function collideObstacles(p, vel) {
+      if (MAPS[currentMapIndex].rule !== 'market') return false;
+      if (p.y < 0.15 || p.y > 2.05) return false;
+      for (let i = 0; i < carts.length; i++) {
+        const c = carts[i].position;
+        if (Math.abs(p.x - c.x) < 0.62 && Math.abs(p.z - c.z) < 0.92) {
+          const side = p.x >= c.x ? 1 : -1;
+          p.x = c.x + side * 0.62;
+          vel.x = side * Math.abs(vel.x) * 0.3;
+          vel.z += cartridgeVz(i, Date.now() / 1000) * 0.7;
+          return true;
+        }
+      }
+      return false;
+    }
+
+    function applyMap(index) {
+      const m = MAPS[index] || MAPS[0];
+      currentMapIndex = MAPS[index] ? index : 0;
+      scene.background.set(m.sky);
+      if (!scene.fog) scene.fog = new THREE.Fog(m.sky, m.fogNear, m.fogFar);
+      scene.fog.color.set(m.sky);
+      scene.fog.near = m.fogNear;
+      scene.fog.far = m.fogFar;
+      hemi.color.set(m.hemiSky);
+      hemi.groundColor.set(m.hemiGround);
+      hemi.intensity = m.hemiIntensity;
+      sun.color.set(m.sun);
+      sun.intensity = m.sunIntensity;
+      wallMat.color.set(m.wall);
+      // Vẽ lại texture nền đất theo màu của map
+      const tex = makeGroundTextures(512, m.groundDark, m.groundLight);
+      if (groundMat.map) groundMat.map.dispose();
+      if (groundMat.roughnessMap) groundMat.roughnessMap.dispose();
+      if (groundMat.bumpMap) groundMat.bumpMap.dispose();
+      groundMat.map = tex.map;
+      groundMat.roughnessMap = tex.roughnessMap;
+      groundMat.bumpMap = tex.bumpMap;
+      groundMat.needsUpdate = true;
+      document.getElementById('mapName').textContent = m.name;
+      // Bật/tắt phong cảnh và đồ vật riêng của từng map
+      const rule = m.rule;
+      decorYard.visible = rule === 'none';
+      decorPool.visible = rule === 'pool';
+      decorRoof.visible = rule === 'wind';
+      decorMarket.visible = rule === 'market';
+      wetZones.forEach((w) => { w.mesh.visible = rule === 'pool'; });
+      cartGroup.visible = rule === 'market';
+      updateCarts();
+      const ruleEl = document.getElementById('mapRule');
+      if (ruleEl) ruleEl.textContent = m.desc;
+      resetSupplyTimer();   // đổi map thì bật/tắt việc rơi bóng nước (khai báo ở phần luật chơi bên dưới)
+    }
+    applyMap(0);
 
     // ===== 4. Hình học mượt: hàm hỗ trợ =====
     // Tạo khối tròn xoay từ danh sách điểm [bán kính, độ cao] đi từ trên xuống dưới.
@@ -646,9 +1032,144 @@
     const hintTextEl = document.getElementById('hintText');
     const viewEl = document.getElementById('view');
 
+    // ===== 6a. Trang chủ, khóa chuột, tạm dừng =====
+    const menuEl = document.getElementById('menu');
+    const onlinePanel = document.getElementById('onlinePanel');
+    const onlineStatusEl = document.getElementById('onlineStatus');
+    const btnEnter = document.getElementById('btnEnter');
+    const btnFallback = document.getElementById('btnFallback');
+    const mapPickEl = document.getElementById('mapPick');
+    let chosenMap = 0;
+    let playerName = 'Conan' + Math.floor(100 + Math.random() * 900);
+    let peerName = '';
+    const nameInput = document.getElementById('nameInput');
+    const myNameEl = document.getElementById('myName');
+    const oppNameEl = document.getElementById('oppName');
+    nameInput.value = playerName;
+    nameInput.addEventListener('input', () => {
+      playerName = nameInput.value.replace(/[<>]/g, '').trim().slice(0, 14) || 'Người chơi';
+      refreshNameLabels();
+    });
+
+    // Cập nhật tên trên thanh máu
+    function refreshNameLabels() {
+      if (mode === 'solo') {
+        myNameEl.textContent = 'Bạn';
+        oppNameEl.textContent = 'Máy';
+      } else {
+        myNameEl.textContent = playerName;
+        oppNameEl.textContent = peerHere ? (peerName || 'Đối thủ') : 'Đối thủ';
+      }
+    }
+
+    function setOnlineStatus(t) { onlineStatusEl.textContent = t; }
+
+    // Tắt trận demo phía sau trang chủ
+    function stopDemo() {
+      if (demoSpawnTimer) { clearInterval(demoSpawnTimer); demoSpawnTimer = null; }
+      if (demo.held) { demo.held.removeFromParent(); demo.held = null; }
+    }
+
+    // Rời trang chủ: ẩn menu, hiện HUD, tắt trận demo phía sau
+    function leaveMenu() {
+      menuEl.style.display = 'none';
+      document.body.classList.remove('in-menu');
+      stopDemo();
+      refreshNameLabels();
+    }
+
     startEl.addEventListener('click', () => document.body.requestPointerLock());
     document.addEventListener('pointerlockchange', () => {
-      startEl.style.display = document.pointerLockElement ? 'none' : 'flex';
+      const locked = document.pointerLockElement === document.body;
+      playing = locked;
+      if (locked) {
+        startEl.style.display = 'none';
+        menuEl.style.display = 'none';
+      } else if (mode && !gameOver && gameOverEl.style.display !== 'flex') {
+        startEl.style.display = 'flex';   // ESC giữa chừng: hiện màn tạm dừng
+      } else {
+        startEl.style.display = 'none';
+      }
+    });
+
+    // Bấm chọn map ở trang chủ: đổi cảnh nền ngay sau menu để xem trước
+    document.querySelectorAll('.mapBtn').forEach((b) => {
+      b.addEventListener('click', () => {
+        chosenMap = +b.dataset.map;
+        document.querySelectorAll('.mapBtn').forEach((x) => x.classList.toggle('active', x === b));
+        applyMap(chosenMap);
+      });
+    });
+
+    // Chơi với máy: không kết nối mạng, dùng map đã chọn
+    function startSolo() {
+      mode = 'solo';
+      mySign = 1;
+      leaveMenu();
+      applyMap(chosenMap);
+      restartGame();
+      document.body.requestPointerLock();
+    }
+    document.getElementById('btnSolo').addEventListener('click', () => {
+      if (mode) return;
+      startSolo();
+    });
+
+    // Chơi với bạn: mới bắt đầu kết nối máy chủ
+    document.getElementById('btnOnline').addEventListener('click', () => {
+      if (mode) return;
+      mode = 'online';
+      stopDemo();
+      clearFx();
+      clearAllPoops();
+      // Giữ menu lại để hiện khung chờ + nút "Vào trận", chỉ ẩn các phần chọn chế độ
+      document.getElementById('nameRow').style.display = 'none';
+      document.querySelector('.menu-row').style.display = 'none';
+      document.querySelector('.help').style.display = 'none';
+      document.getElementById('mapRule').style.display = 'none';
+      mapPickEl.style.display = 'none';
+      onlinePanel.style.display = 'block';
+      setOnlineStatus('Đang kết nối máy chủ...');
+      document.getElementById('btnSolo').disabled = true;
+      document.getElementById('btnOnline').disabled = true;
+      socket.auth = { name: playerName };
+      socket.connect();
+      // Chờ 5 giây không có ai thì gợi ý chơi với máy trong lúc chờ
+      onlineWaitTimer = setTimeout(() => {
+        if (mode === 'online' && !peerHere) btnFallback.style.display = 'inline-block';
+      }, 5000);
+    });
+    let onlineWaitTimer = null;
+
+    // Trong lúc chờ bạn vào: chơi tạm với máy (vẫn giữ kết nối, bạn vào là đổi sang đấu người ngay)
+    btnFallback.addEventListener('click', () => {
+      if (mode !== 'online' || peerHere || (mySide && mySide !== 'A')) return;
+      mode = 'solo';
+      mySign = 1;
+      btnFallback.style.display = 'none';
+      applyMap(chosenMap);
+      restartGame();
+      document.body.requestPointerLock();
+    });
+
+    btnEnter.addEventListener('click', () => document.body.requestPointerLock());
+
+    // Nút góc phải: bật/tắt âm thanh, toàn màn hình
+    const btnSound = document.getElementById('btnSound');
+    let muted = false;
+    try { muted = localStorage.getItem('conan-muted') === '1'; } catch (e) {}
+    btnSound.textContent = muted ? '🔇' : '🔊';
+    btnSound.addEventListener('click', () => {
+      muted = !muted;
+      btnSound.textContent = muted ? '🔇' : '🔊';
+      try { localStorage.setItem('conan-muted', muted ? '1' : '0'); } catch (e) {}
+    });
+    document.getElementById('btnFull').addEventListener('click', () => {
+      if (!document.fullscreenElement) {
+        if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen();
+      } else if (document.exitFullscreen) {
+        document.exitFullscreen();
+      }
     });
 
     document.addEventListener('mousemove', (e) => {
@@ -661,10 +1182,12 @@
     document.addEventListener('keydown', (e) => {
       keys[e.code] = true;
       if (e.repeat) return;
+      if (!mode) return null;
       if (e.code === 'KeyE') togglePick();
       if (e.code === 'KeyQ') toggleShovel();
-      if (e.code === 'KeyR' && gameOver) { if (peerHere) location.reload(); else restartGame(); }
-      if (e.code === 'Space') {
+      if (e.code === 'ShiftLeft' || e.code === 'ShiftRight') tryDash();
+      if (e.code === 'KeyR' && gameOver) { if (mode === 'online') location.reload(); else restartGame(); }
+      if (e.code === 'Space' && playing) {
         e.preventDefault();
         if (onGround) {
           playerVelY = JUMP_SPEED;
@@ -691,7 +1214,12 @@
     function updateCamera() {
       const eye = playerPos.clone().add(new THREE.Vector3(0, EYE_HEIGHT, 0));
       const aim = aimDirection();
-      if (viewMode === 0) {
+      if (mode === null) {
+        // Ở trang chủ: camera xoay chậm quanh sân để xem trận demo phía sau menu
+        const t = performance.now() / 1000;
+        camera.position.set(Math.sin(t * 0.22) * 8.5, 4.2, Math.cos(t * 0.22) * 8.5);
+        camera.lookAt(0, 1.0, 0);
+      } else if (viewMode === 0) {
         camera.position.copy(eye);
         camera.rotation.set(pitch, yaw, 0, 'YXZ');
       } else if (viewMode === 1) {
@@ -705,6 +1233,12 @@
         // Nhìn mặt: đứng trước mặt nhân vật, quay lại nhìn vào mặt
         camera.position.copy(eye).add(flatForward().multiplyScalar(2.2)).add(new THREE.Vector3(0, 0.1, 0));
         camera.lookAt(eye);
+      }
+      // Rung camera khi ném mạnh / bị trúng
+      if (shake > 0.001) {
+        camera.position.x += (Math.random() - 0.5) * shake;
+        camera.position.y += (Math.random() - 0.5) * shake;
+        camera.position.z += (Math.random() - 0.5) * shake;
       }
     }
 
@@ -768,6 +1302,16 @@
       clearcoat: 0.35,
       clearcoatRoughness: 0.28,
     }));
+
+    // Bóng nước tiếp tế (map Bể bơi): quả cầu xanh trong suốt, hơi bóng
+    const waterMat = new THREE.MeshPhysicalMaterial({ color: 0x3fb0ff, transparent: true, opacity: 0.82, roughness: 0.05, clearcoat: 1, clearcoatRoughness: 0.05 });
+    function makeWaterBalloonGeometry() {
+      const g = new THREE.SphereGeometry(0.30, 24, 18);
+      g.rotateY(0.37);           // xoay lệch để đường ray không trùng đường nối của lưới cầu (tránh raycast trượt khi nhặt)
+      g.scale(1, 1.12, 1);
+      g.translate(0, 0.34, 0);
+      return g;
+    }
 
     // ===== 8. Vết bẩn lộn xộn =====
     function makeSplatTexture() {
@@ -910,9 +1454,10 @@
     }
 
     function makePoop(typeIndex) {
-      const t = POOP_TYPES[typeIndex];
+      const t = POOP_TYPES[typeIndex] || POOP_TYPES[0];
       const params = randomPoopParams();
-      const mesh = new THREE.Mesh(createPoopGeometry(params), poopMaterials[typeIndex]);
+      const geo = t.water ? makeWaterBalloonGeometry() : createPoopGeometry(params);
+      const mesh = new THREE.Mesh(geo, t.water ? waterMat : poopMaterials[typeIndex]);
       mesh.userData.params = params;
       mesh.scale.setScalar(t.scale);
       mesh.userData.typeIndex = typeIndex;
@@ -929,6 +1474,337 @@
         if (r < 0) return i;
       }
       return 0;
+    }
+
+    // ===== 9b. Hiệu ứng & âm thanh (vệt bay, hạt, số sát thương, rung, khựng hình...) =====
+    let shake = 0;          // độ rung camera còn lại
+    let hitstop = 0;        // thời gian khựng hình khi trúng đòn (giây)
+    let smokeTimer = 0;
+
+    // ----- Âm thanh tổng hợp bằng WebAudio (không cần file âm thanh ngoài) -----
+    let audioCtx = null;
+    let noiseBuf = null;
+    function audio() {
+      if (muted) return null;
+      if (!audioCtx) {
+        try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { return null; }
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+    function getNoise(ctx) {
+      if (!noiseBuf) {
+        noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
+        const d = noiseBuf.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+      }
+      return noiseBuf;
+    }
+    function sTone(freq, dur, type = 'sine', vol = 0.2, slideTo = null, delay = 0) {
+      const ctx = audio(); if (!ctx) return;
+      const t0 = ctx.currentTime + delay;
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(freq, t0);
+      if (slideTo) o.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(ctx.destination);
+      o.start(t0); o.stop(t0 + dur + 0.03);
+    }
+    function sNoise(dur, freq, q, vol, slideTo = null, delay = 0) {
+      const ctx = audio(); if (!ctx) return;
+      const t0 = ctx.currentTime + delay;
+      const src = ctx.createBufferSource(); src.buffer = getNoise(ctx);
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = q;
+      f.frequency.setValueAtTime(freq, t0);
+      if (slideTo) f.frequency.exponentialRampToValueAtTime(slideTo, t0 + dur);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(vol, t0 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      src.connect(f); f.connect(g); g.connect(ctx.destination);
+      src.start(t0); src.stop(t0 + dur + 0.03);
+    }
+    // Tiếng gió vút khi ném (mạnh hơn thì cao và to hơn)
+    function sfxWhoosh(power) { sNoise(0.22, 450 + power * 900, 1.2, 0.1 + power * 0.18, 2000 + power * 1600); }
+    // Tiếng bộp/ bẹp khi dính hoặc chạm đất (bóng nước thì tiếng nước xoạt)
+    function sfxSplat(water, vol = 1) {
+      if (water) {
+        sNoise(0.4, 1500, 0.8, 0.3 * vol, 500);
+        sNoise(0.28, 380, 1.4, 0.24 * vol, 180, 0.05);
+      } else {
+        sNoise(0.16, 260, 1.1, 0.32 * vol, 90);
+        sNoise(0.1, 720, 2, 0.1 * vol, 300, 0.02);
+      }
+    }
+    function sfxHit(water) { sTone(150, 0.12, 'sine', 0.32, 60); sfxSplat(water, 1); }
+    function sfxPick() { sTone(420, 0.08, 'triangle', 0.16, 720); }
+    function sfxDash() { sNoise(0.18, 900, 1.4, 0.2, 2800); }
+    function sfxCombo(n) { sTone(500 + n * 120, 0.14, 'square', 0.08, 760 + n * 150); }
+    function sfxThud() { sTone(95, 0.1, 'sine', 0.28, 50); }
+    function sfxWin() { [523, 659, 784, 1046].forEach((f, i) => sTone(f, 0.2, 'triangle', 0.15, null, i * 0.12)); }
+    function sfxLose() { [392, 330, 262, 196].forEach((f, i) => sTone(f, 0.25, 'sawtooth', 0.07, null, i * 0.15)); }
+
+    // ----- Hệ hạt: bụi đất, giọt nước, khói, lá bay -----
+    const particles = [];
+    const partGeo = new THREE.SphereGeometry(0.05, 8, 6);
+    function spawnParticle(pos, vel, color, size, life, grow = 0, gravity = 1) {
+      const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 });
+      const m = new THREE.Mesh(partGeo, mat);
+      m.position.copy(pos);
+      m.scale.setScalar(size);
+      scene.add(m);
+      particles.push({ mesh: m, mat, vel: vel.clone(), life, maxLife: life, size, grow, gravity });
+    }
+    function burst(pos, color, count, speed, size = 1, gravity = 1) {
+      for (let i = 0; i < count; i++) {
+        const dir = new THREE.Vector3(rand(-1, 1), rand(0.1, 1), rand(-1, 1)).normalize();
+        const v = dir.multiplyScalar(speed * rand(0.4, 1));
+        const p = pos.clone().add(new THREE.Vector3(rand(-0.1, 0.1), rand(-0.1, 0.1), rand(-0.1, 0.1)));
+        spawnParticle(p, v, color, size * rand(0.5, 1.1), rand(0.35, 0.7), 0, gravity);
+      }
+    }
+    function updateParticles(dt) {
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.life -= dt;
+        if (p.life <= 0) { p.mesh.removeFromParent(); p.mat.dispose(); particles.splice(i, 1); continue; }
+        p.vel.y -= GRAVITY * p.gravity * dt;
+        p.mesh.position.addScaledVector(p.vel, dt);
+        if (p.gravity > 0 && p.mesh.position.y < 0.04) {
+          p.mesh.position.y = 0.04;
+          p.vel.y *= -0.3; p.vel.x *= 0.6; p.vel.z *= 0.6;
+        }
+        p.mat.opacity = Math.max(0, Math.min(1, p.life / p.maxLife * 1.2));
+        p.mesh.scale.setScalar(p.size * (1 + p.grow * (1 - p.life / p.maxLife)));
+      }
+    }
+
+    // ----- Vệt bay theo sau cục đang ném -----
+    const trails = [];
+    const TRAIL_LEN = 14;
+    function startTrail(mesh, water) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_LEN * 3), 3));
+      const mat = new THREE.LineBasicMaterial({ color: water ? 0x7fd3ff : 0xfff0b0, transparent: true, opacity: 0.6 });
+      const line = new THREE.Line(geo, mat);
+      line.frustumCulled = false;
+      scene.add(line);
+      const trail = { mesh, line, mat, pts: Array.from({ length: TRAIL_LEN }, () => mesh.position.clone()), fade: -1 };
+      trails.push(trail);
+      return trail;
+    }
+    function updateTrails(dt) {
+      for (let i = trails.length - 1; i >= 0; i--) {
+        const tr = trails[i];
+        if (tr.fade < 0 && !thrown.some((t) => t.trail === tr)) tr.fade = 0.25;  // cục đã chạm đất/trúng người: cho vệt mờ dần
+        if (tr.fade >= 0) {
+          tr.fade -= dt;
+          tr.mat.opacity = Math.max(0, tr.fade / 0.25) * 0.6;
+          if (tr.fade <= 0) {
+            tr.line.removeFromParent(); tr.line.geometry.dispose(); tr.mat.dispose();
+            trails.splice(i, 1);
+          }
+          continue;
+        }
+        tr.pts.pop();
+        tr.pts.unshift(tr.mesh.position.clone());
+        const arr = tr.line.geometry.attributes.position;
+        for (let k = 0; k < tr.pts.length; k++) arr.setXYZ(k, tr.pts[k].x, tr.pts[k].y, tr.pts[k].z);
+        arr.needsUpdate = true;
+      }
+    }
+
+    // ----- Số sát thương bật lên tại chỗ trúng -----
+    const fxLayer = document.getElementById('fxLayer');
+    const damageNums = [];
+    function spawnDamageNumber(pos, amount, crit) {
+      const el = document.createElement('div');
+      el.className = 'dmg' + (crit ? ' crit' : '');
+      el.textContent = (crit ? '💥 ' : '') + amount;
+      fxLayer.appendChild(el);
+      damageNums.push({ el, pos: pos.clone(), t: 0, life: 0.9 });
+    }
+    function updateDamageNumbers(dt) {
+      const v = new THREE.Vector3();
+      for (let i = damageNums.length - 1; i >= 0; i--) {
+        const d = damageNums[i];
+        d.t += dt;
+        d.pos.y += dt * 1.4;
+        v.copy(d.pos).project(camera);
+        if (d.t >= d.life || v.z > 1) { d.el.remove(); damageNums.splice(i, 1); continue; }
+        const x = (v.x * 0.5 + 0.5) * innerWidth;
+        const y = (-v.y * 0.5 + 0.5) * innerHeight;
+        const sc = 1 + (1 - d.t / d.life) * 0.5;
+        d.el.style.transform = `translate(-50%,-50%) translate(${x}px, ${y}px) scale(${sc})`;
+        d.el.style.opacity = String(Math.min(1, (d.life - d.t) / 0.3));
+      }
+    }
+
+    // ----- Thông báo giữa màn hình (COMBO, CHOÁNG...) -----
+    const announceEl = document.getElementById('announce');
+    let announceTimer = null;
+    function announce(text, cls = '') {
+      if (mode === null) return;     // trận demo ở trang chủ thì không hiện thông báo
+      announceEl.textContent = text;
+      announceEl.className = 'show ' + cls;
+      clearTimeout(announceTimer);
+      announceTimer = setTimeout(() => { announceEl.className = ''; }, 1000);
+    }
+
+    // ----- Giọt bẩn văng trên màn hình khi chính mình bị trúng -----
+    const splashEl = document.getElementById('screenSplash');
+    const hitFlashEl = document.getElementById('hitFlash');
+    let splashClearTimer = null;
+    function screenSplash(water) {
+      splashEl.innerHTML = '';
+      for (let i = 0; i < 9; i++) {
+        const d = document.createElement('div');
+        d.className = 'drop';
+        d.style.left = rand(3, 95) + '%';
+        d.style.top = rand(-12, 4) + '%';
+        d.style.width = rand(26, 68) + 'px';
+        d.style.height = rand(30, 80) + 'px';
+        d.style.animationDelay = (Math.random() * 0.4) + 's';
+        d.style.setProperty('--dx', rand(-60, 60) + 'px');
+        if (water) d.style.background = 'radial-gradient(circle at 35% 30%, #bfe9ff, #2f9de0)';
+        splashEl.appendChild(d);
+      }
+      clearTimeout(splashClearTimer);
+      splashClearTimer = setTimeout(() => { splashEl.innerHTML = ''; }, 2300);
+    }
+    function hitFlash() {
+      hitFlashEl.classList.remove('on');
+      void hitFlashEl.offsetWidth;
+      hitFlashEl.classList.add('on');
+    }
+
+    // ----- Bóng mờ để lại sau lưng khi lách né -----
+    const ghostGeo = new THREE.CapsuleGeometry(0.28, 0.9, 4, 10);
+    const ghosts = [];
+    function spawnGhost(pos, rotY) {
+      const mat = new THREE.MeshBasicMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.4, depthWrite: false });
+      const m = new THREE.Mesh(ghostGeo, mat);
+      m.position.set(pos.x, pos.y + 0.75, pos.z);
+      m.rotation.y = rotY;
+      scene.add(m);
+      ghosts.push({ mesh: m, mat, life: 0.3 });
+    }
+    function updateGhosts(dt) {
+      for (let i = ghosts.length - 1; i >= 0; i--) {
+        const g = ghosts[i];
+        g.life -= dt;
+        if (g.life <= 0) { g.mesh.removeFromParent(); g.mat.dispose(); ghosts.splice(i, 1); }
+        else g.mat.opacity = 0.4 * g.life / 0.3;
+      }
+    }
+
+    // Xóa toàn bộ hiệu ứng đang có (dùng khi chơi lại / đổi chế độ)
+    function clearFx() {
+      particles.forEach((p) => { p.mesh.removeFromParent(); p.mat.dispose(); });
+      particles.length = 0;
+      trails.forEach((tr) => { tr.line.removeFromParent(); tr.line.geometry.dispose(); tr.mat.dispose(); });
+      trails.length = 0;
+      ghosts.forEach((g) => { g.mesh.removeFromParent(); g.mat.dispose(); });
+      ghosts.length = 0;
+      damageNums.forEach((d) => d.el.remove());
+      damageNums.length = 0;
+      splashEl.innerHTML = '';
+      announceEl.className = '';
+    }
+
+    // ----- Gió (map Sân thượng): cứ 10 giây đổi chiều, hai máy tự tính giống nhau theo giờ -----
+    const wind = new THREE.Vector3(0, 0, 0);
+    let windDir = 1;
+    let windBucket = -1;
+    const windHudEl = document.getElementById('windHud');
+    let leafTimer = 0;
+    function updateWind() {
+      if (MAPS[currentMapIndex].rule !== 'wind') {
+        wind.set(0, 0, 0);
+        windHudEl.style.display = 'none';
+        windBucket = -1;
+        return;
+      }
+      const bucket = Math.floor(Date.now() / 10000);
+      if (bucket !== windBucket) {
+        windBucket = bucket;
+        const f = Math.sin(bucket * 12.9898) * 43758.5453;
+        windDir = (f - Math.floor(f)) < 0.5 ? -1 : 1;
+        const g = Math.sin(bucket * 78.233) * 12345.678;
+        const zf = ((g - Math.floor(g)) - 0.5) * 2.2;
+        wind.set(windDir * 5.5, 0, zf);
+        flags.forEach((fl) => { fl.scale.x = windDir; });
+      }
+      windHudEl.style.display = 'block';
+      windHudEl.textContent = `Gió thổi ${windDir > 0 ? '→' : '←'} ${Math.abs(wind.x).toFixed(1)} m/s`;
+    }
+    function updateAmbientFx(dt) {
+      if (MAPS[currentMapIndex].rule === 'wind') {
+        leafTimer -= dt;
+        if (leafTimer <= 0 && mode !== null) {
+          leafTimer = 0.16;
+          const leafCols = [0x6faa3f, 0x9bc24a, 0xd7a53a, 0xb85c2e];
+          const p = new THREE.Vector3(rand(-9, 9), rand(0.5, 4.2), rand(-9, 9));
+          const v = new THREE.Vector3(wind.x * 0.9 + rand(-0.5, 0.5), rand(-0.3, 0.4), wind.z * 0.9 + rand(-0.6, 0.6));
+          spawnParticle(p, v, leafCols[Math.floor(Math.random() * leafCols.length)], rand(0.8, 1.4), rand(1.1, 1.8), 0, 0.02);
+        }
+      }
+      // Khói hờn khi máu dưới 50/200
+      smokeTimer -= dt;
+      if (smokeTimer <= 0 && mode !== null && !gameOver) {
+        smokeTimer = 0.16;
+        const puff = (pos) => {
+          const p = new THREE.Vector3(pos.x + rand(-0.25, 0.25), pos.y + rand(1.0, 1.6), pos.z + rand(-0.25, 0.25));
+          spawnParticle(p, new THREE.Vector3(rand(-0.2, 0.2), rand(0.7, 1.1), rand(-0.2, 0.2)), 0x6f6f6f, rand(1.6, 2.4), 0.9, 1.6, -0.05);
+        };
+        if (health.player < 50 && health.player > 0) puff(playerPos);
+        if (health.bot < 50 && health.bot > 0) puff(botPos);
+      }
+    }
+
+    // ----- Chỉ số trận đấu: khựng hình, lách né, choáng, phản ứng khi trúng -----
+    let dashCd = 0, dashTime = 0, ghostTimer = 0;
+    const dashDir = new THREE.Vector3();
+    const DASH_SPEED = 13, DASH_TIME = 0.18, DASH_COOLDOWN = 2.5;
+    let stunPlayer = 0, stunBot = 0;        // bị choáng: chậm lại 1 giây
+    let reactPlayer = 0, reactBot = 0;      // giật lùi khi trúng đòn
+    let emoteT = 0, emoteResult = '';
+    const hitLog = { player: [], bot: [] }; // thời điểm các đòn trúng liên tiếp
+    const dashHudEl = document.getElementById('dashHud');
+
+    function tryDash() {
+      if (!mode || gameOver || dashCd > 0 || dashTime > 0) return;
+      const dir = new THREE.Vector3();
+      if (keys.KeyW) dir.add(flatForward());
+      if (keys.KeyS) dir.sub(flatForward());
+      if (keys.KeyD) dir.add(flatRight());
+      if (keys.KeyA) dir.sub(flatRight());
+      if (dir.lengthSq() < 0.01) dir.copy(flatForward()).multiplyScalar(-1);
+      dashDir.copy(dir.normalize());
+      dashTime = DASH_TIME;
+      dashCd = DASH_COOLDOWN;
+      ghostTimer = 0;
+      shake = Math.max(shake, 0.04);
+      sfxDash();
+    }
+
+    // Vòng sao quay quanh đầu khi bị choáng
+    function makeStars(parent) {
+      const g = new THREE.Group();
+      g.position.set(0, 1.92, 0);
+      const mat = new THREE.MeshBasicMaterial({ color: 0xffe14a });
+      for (let i = 0; i < 3; i++) {
+        const s = new THREE.Mesh(new THREE.OctahedronGeometry(0.07), mat);
+        const a = (i / 3) * Math.PI * 2;
+        s.position.set(Math.cos(a) * 0.34, 0, Math.sin(a) * 0.34);
+        g.add(s);
+      }
+      g.visible = false;
+      parent.add(g);
+      return g;
     }
 
     // ===== 10. Rơi, spawn, chạm đất =====
@@ -949,8 +1825,26 @@
       scene.add(poop);
       falling.push({ mesh: poop, vy: 0 });
     }
-    spawnPoop();
-    let spawnTimer = setInterval(spawnPoop, SPAWN_INTERVAL);
+    // Chỉ bắt đầu sinh vật phẩm khi bấm "Chơi 1 mình" ở trang chủ
+    let spawnTimer = null;
+
+    // Bóng nước tiếp tế ở map Bể bơi (chơi 1 mình: tự thả mỗi 15 giây; chơi online: máy chủ thả)
+    var supplyTimer = null;
+    function spawnSupply() {
+      if (mode !== 'solo' || MAPS[currentMapIndex].rule !== 'pool' || peerHere) return;
+      const side = Math.random() < 0.5 ? 1 : -1;
+      const mesh = makePoop(3);
+      mesh.position.set(side * rand(0.8, 3.0), DROP_HEIGHT, rand(-3, 3));
+      mesh.rotation.y = Math.random() * Math.PI * 2;
+      scene.add(mesh);
+      falling.push({ mesh, vy: 0 });
+    }
+    function resetSupplyTimer() {
+      if (supplyTimer) { clearInterval(supplyTimer); supplyTimer = null; }
+      if (mode !== 'solo' || peerHere || MAPS[currentMapIndex].rule !== 'pool') return;
+      spawnSupply();
+      supplyTimer = setInterval(spawnSupply, 15000);
+    }
 
     function updateFalling(dt) {
       for (let i = falling.length - 1; i >= 0; i--) {
@@ -960,13 +1854,21 @@
         if (f.mesh.position.y <= 0) {
           f.mesh.position.y = 0;
           falling.splice(i, 1);
-          landPoop(f.mesh);
+          landPoop(f.mesh, false);
         }
       }
     }
 
-    function landPoop(mesh) {
+    // loud = true khi cục bay từ tay người ném chạm đất (có tiếng + bụi); cục rơi từ trên trời thì nhẹ hơn
+    function landPoop(mesh, loud = true) {
       addStain(mesh.position.x, mesh.position.z, mesh.userData.typeIndex);
+      const t = typeOf(mesh.userData.typeIndex);
+      if (loud) {
+        burst(mesh.position, t.water ? 0x59b7ff : t.stainColor, t.water ? 14 : 5, t.water ? 3 : 1.4, t.water ? 0.8 : 0.7, 1);
+        sfxSplat(!!t.water, t.water ? 0.7 : 0.35);
+      } else if (t.water) {
+        burst(mesh.position, 0x59b7ff, 12, 3, 0.8, 1);
+      }
       poops.push(mesh);
     }
 
@@ -993,6 +1895,7 @@
         held.scale.setScalar(POOP_TYPES[held.userData.typeIndex].scale);
         addStain(x, z, held.userData.typeIndex);
         poops.push(held);
+        sfxSplat(false, 0.25);
         if (peerHere) socket.emit('drop', { id: held.userData.id, x, z });
         held = null;
       } else {
@@ -1001,6 +1904,7 @@
           held = target;
           held.scale.setScalar(POOP_TYPES[held.userData.typeIndex].scale * 0.7);
           poops.splice(poops.indexOf(held), 1);
+          sfxPick();
           if (peerHere) socket.emit('pick', { id: held.userData.id });
         }
       }
@@ -1069,9 +1973,49 @@
       if (splatsOn[who].length > 30) splatsOn[who].shift().removeFromParent();
     }
 
+    // Hiệu ứng khi một cục trúng người (dùng chung cho chơi máy và online)
+    const stars = { player: null, bot: null };
+    function showStars(who) {
+      if (!stars[who]) stars[who] = makeStars(who === 'player' ? conan.mesh : botConan.mesh);
+      stars[who].visible = true;
+    }
+    function hitEffects(who, point, typeIndex, crit, dmg, vol = 1) {
+      const t = typeOf(typeIndex);
+      addSplatOnBody(who, point, typeIndex);
+      burst(point, t.water ? 0x59b7ff : t.stainColor, t.water ? 26 : 14, t.water ? 4.5 : 3, t.water ? 0.9 : 0.8, 1);
+      spawnDamageNumber(point, dmg, crit);
+      hitstop = 0.05;                               // khựng hình cực ngắn cho đã tay
+      shake = Math.max(shake, who === 'player' ? 0.16 : 0.07);
+      sfxHit(!!t.water);
+      if (who === 'player') {
+        if (mode !== null) { screenSplash(!!t.water); hitFlash(); }
+        reactPlayer = 0.3;
+      } else {
+        reactBot = 0.3;
+      }
+      // Combo: trúng liên tiếp trong 4 giây
+      const now = performance.now();
+      const log = hitLog[who].filter((x) => now - x < 4000);
+      log.push(now);
+      hitLog[who] = log;
+      if (log.length >= 2) sfxCombo(log.length);
+      if (log.length >= 3) {
+        hitLog[who] = [];
+        if (who === 'player') { stunPlayer = 1.0; announce('BẠN BỊ CHOÁNG!', 'bad'); }
+        else { stunBot = 1.0; announce('CHOÁNG! ĐỐI THỦ BỊ CHOÁNG', ''); }
+        showStars(who);
+      } else if (log.length === 2 && who === 'bot') {
+        announce('COMBO x2!', '');
+      }
+    }
+
     // Cục cứt trúng người: trừ máu theo loại, dính vết bẩn
+    // Trúng vào đầu (độ cao > 1.5) là đòn chí mạng: sát thương x1.5
     function applyHit(who, mesh) {
       const typeIndex = mesh.userData.typeIndex;
+      const hitPoint = mesh.position.clone();
+      const crit = hitPoint.y > 1.5;
+      const dmg = Math.round(typeOf(typeIndex).damage * (crit ? 1.5 : 1));
       if (peerHere) {
         // Chơi online: chỉ bên BỊ TRÚNG tự báo lên máy chủ, vì bên đó biết chính xác
         // vị trí của mình (bên ném thấy đối thủ bị trễ mạng nên hay báo trượt)
@@ -1079,15 +2023,16 @@
         socket.emit('tookHit', {
           id: mesh.userData.id,
           typeIndex,
-          pos: [mesh.position.x, mesh.position.y, mesh.position.z],
+          crit,
+          pos: [hitPoint.x, hitPoint.y, hitPoint.z],
         });
         mesh.removeFromParent();
         return;
       }
-      const hitPoint = mesh.position.clone();
-      health[who] = Math.max(0, health[who] - POOP_TYPES[typeIndex].damage);
       mesh.removeFromParent();
-      addSplatOnBody(who, hitPoint, typeIndex);
+      hitEffects(who, hitPoint, typeIndex, crit, dmg);
+      if (mode === null) return;             // trận demo ở trang chủ: chỉ hiệu ứng, không trừ máu
+      health[who] = Math.max(0, health[who] - dmg);
       updateHealthBars();
       if (health[who] <= 0 && !gameOver) endGame(who === 'player' ? 'lose' : 'win');
     }
@@ -1168,18 +2113,35 @@
       countEl.textContent = mine;
       document.getElementById('botcount').textContent = theirs;
       updateHealthBars();
+      if (dashCd > 0) {
+        dashHudEl.textContent = `Shift: lách né (${dashCd.toFixed(1)}s)`;
+        dashHudEl.classList.add('cool');
+      } else {
+        dashHudEl.textContent = 'Shift: lách né ✔';
+        dashHudEl.classList.remove('cool');
+      }
     }
 
     function endGame(result) {
       gameOver = true;
       clearInterval(spawnTimer);
+      clearInterval(supplyTimer);
+      supplyTimer = null;
+      const oppWord = mode === 'online' ? 'ĐỐI THỦ' : 'MÁY';
       document.getElementById('goTitle').innerHTML = result === 'win'
-        ? 'MÁY HẾT MÁU!<br>BẠN THẮNG'
+        ? `${oppWord} HẾT MÁU!<br>BẠN THẮNG`
         : 'BẠN HẾT MÁU!<br>BẠN THUA';
       gameoverEl.style.display = 'flex';
+      emoteT = 1.8;
+      emoteResult = result;
+      if (result === 'win') sfxWin(); else sfxLose();
     }
 
     function restartGame() {
+      clearInterval(spawnTimer);
+      clearInterval(supplyTimer);
+      supplyTimer = null;
+      clearFx();
       [...poops, ...falling.map(f => f.mesh), ...thrown.map(t => t.mesh)].forEach((m) => m.removeFromParent());
       if (held) held.removeFromParent();
       stainGroups.forEach((g) => g.removeFromParent());
@@ -1193,12 +2155,19 @@
       botHeld = null;
       botGoal = null;
       botPos.set(-5, 0, 0);
+      if (mode === 'solo') { playerPos.set(3, 0, 0); playerVelY = 0; }
       health.player = MAX_HP;
       health.bot = MAX_HP;
       ['player', 'bot'].forEach((w) => {
         splatsOn[w].forEach((d) => d.removeFromParent());
         splatsOn[w].length = 0;
+        hitLog[w].length = 0;
       });
+      stunPlayer = 0; stunBot = 0; reactPlayer = 0; reactBot = 0;
+      dashCd = 0; dashTime = 0; ghostTimer = 0;
+      if (stars.player) stars.player.visible = false;
+      if (stars.bot) stars.bot.visible = false;
+      emoteT = 0;
       updateHealthBars();
       cleaned = 0;
       cleanedEl.textContent = 0;
@@ -1206,6 +2175,7 @@
       gameoverEl.style.display = 'none';
       spawnTimer = setInterval(spawnPoop, SPAWN_INTERVAL);
       spawnPoop();
+      resetSupplyTimer();
     }
 
     // ===== 11d. Máy chơi (bot) ở khu vực bên kia =====
@@ -1254,7 +2224,7 @@
       const d = Math.hypot(dx, dz);
       const moving = d > 0.05;
       if (moving) {
-        const step = Math.min(d, BOT_SPEED * dt);
+        const step = Math.min(d, BOT_SPEED * dt * (stunBot > 0 ? 0.4 : 1));
         botPos.x += (dx / d) * step;
         botPos.z += (dz / d) * step;
         botConan.mesh.rotation.y = Math.atan2(dx, dz);
@@ -1311,7 +2281,7 @@
 
     // Quyết định của máy: ném cục đang cầm, dọn khi đầy, nhặt cục gần nhất, hoặc đi lang thang
     function botUpdate(dt) {
-      if (gameOver || peerHere) return;
+      if ((mode !== 'solo' && mode !== null) || gameOver || peerHere) return;
 
       if (botHeld) {
         const dist = Math.hypot(playerPos.x - botPos.x, playerPos.z - botPos.z);
@@ -1358,17 +2328,21 @@
         botHeld.rotation.set(0.2, 0, 0);
       }
       botConan.mesh.position.copy(botPos);
+      // Giật lùi nhẹ khi trúng đòn
+      botConan.mesh.rotation.x = reactBot > 0 ? -0.35 * (reactBot / 0.3) : 0;
 
       const s = Math.sin(botWalkT) * botAmp;
       botRig.leftLeg.rotation.x = s * 0.5;
       botRig.rightLeg.rotation.x = -s * 0.5;
       botRig.leftArm.rotation.x = -s * 0.4;
-      const rightTarget = botHeld ? -1.2 : -s * 0.4;
+      // Online: đối thủ đang gồng ném thì tay phải kéo ra sau (đọc được pha sắp ném)
+      const enemyCharge = (peerHere && enemyState && enemyState.charge) ? enemyState.charge : 0;
+      const rightTarget = botHeld ? (-1.2 - enemyCharge * 1.1) : -s * 0.4;
       botRig.rightArm.rotation.x += (rightTarget - botRig.rightArm.rotation.x) * Math.min(1, dt * 10);
     }
 
     // ===== 11e. Nhiều người chơi qua mạng =====
-    const socket = io();
+    const socket = io({ autoConnect: false });   // chỉ kết nối khi bấm "Chơi với bạn"
     let mySide = null;         // 'A' hoặc 'B'
     let netCounter = 0;
 
@@ -1388,8 +2362,10 @@
     }
 
     function makePoopFromParams(params, typeIndex) {
-      const mesh = new THREE.Mesh(createPoopGeometry(params), poopMaterials[typeIndex]);
-      mesh.scale.setScalar(POOP_TYPES[typeIndex].scale);
+      const t = typeOf(typeIndex);
+      const geo = t.water ? makeWaterBalloonGeometry() : createPoopGeometry(params);
+      const mesh = new THREE.Mesh(geo, t.water ? waterMat : poopMaterials[typeIndex] || poopMaterials[0]);
+      mesh.scale.setScalar(t.scale);
       mesh.userData.typeIndex = typeIndex;
       mesh.userData.params = params;
       mesh.castShadow = true;
@@ -1409,20 +2385,31 @@
       if (enemyState.moving) botWalkT += dt * 9;
     }
 
-    socket.on('welcome', ({ side, gameVersion }) => {
+    socket.on('connect_error', () => {
+      if (mode === 'online') setOnlineStatus('⚠ Không kết nối được máy chủ. Kiểm tra máy chủ đang chạy rồi tải lại trang (F5).');
+    });
+
+    socket.on('welcome', ({ side, gameVersion, name, opponent }) => {
       mySide = side;
       mySign = side === 'A' ? 1 : -1;
+      peerName = opponent || '';
       playerPos.set(3 * mySign, 0, 0);
       botPos.set(-3 * mySign, 0, 0);
       versionOk = gameVersion === GAME_VERSION;
       if (!versionOk) {
         setNetStatus('⚠ game.html đang mở là bản cũ, không khớp server.js. Hãy chép game.html mới vào cùng thư mục máy chủ rồi nhấn Ctrl+F5.');
+        setOnlineStatus('⚠ game.html đang mở là bản cũ, không khớp server.js. Hãy chép game.html mới vào cùng thư mục máy chủ rồi nhấn Ctrl+F5.');
       } else {
         setNetStatus(`Bạn là bên ${side === 'A' ? 'A (phải)' : 'B (trái)'}. Đang kết nối...`);
+        setOnlineStatus(`Bạn là bên ${side === 'A' ? 'A (phải)' : 'B (trái)'}. Đang chờ người thứ 2...`);
       }
+      refreshNameLabels();
     });
 
-    socket.on('full', () => setNetStatus('Phòng đã đủ 2 người, thử lại sau.'));
+    socket.on('full', () => {
+      setNetStatus('Phòng đã đủ 2 người, thử lại sau.');
+      setOnlineStatus('Phòng đã đủ 2 người. Đợi người kia thoát rồi tải lại trang (F5) thử lại.');
+    });
 
     // Xóa mọi cục cứt đang có (dùng khi vào phòng hoặc khi người kia rời phòng)
     function clearAllPoops() {
@@ -1433,19 +2420,48 @@
       if (held) { held.removeFromParent(); held = null; }
       if (botHeld) { botHeld.removeFromParent(); botHeld = null; }
       netPoops.clear();
+      if (mode === 'online') clearFx();
     }
 
     // Máy chủ báo số người trong phòng cho cả hai bên, nên hai máy luôn khớp nhau
-    socket.on('roomStatus', ({ count }) => {
+    socket.on('roomStatus', ({ count, map, names }) => {
       if (!mySide) return;
       const nowHere = count >= 2;
-      if (nowHere !== peerHere) clearAllPoops();
+      const wasHere = peerHere;
+      if (nowHere !== peerHere) {
+        if (!wasHere && mode === 'solo') clearAllPoops();   // đang chơi tạm với máy mà bạn vào: dọn sân đấu người
+        else clearAllPoops();
+      }
       peerHere = nowHere;
-      document.getElementById('oppName').textContent = nowHere ? 'Đối thủ' : 'Máy';
+      // Tên đối thủ do máy chủ gửi kèm
+      if (names) {
+        const other = mySide === 'A' ? 'B' : 'A';
+        if (names[other]) peerName = names[other];
+      }
+      // Đủ 2 người: máy chủ chọn map ngẫu nhiên, cả hai cùng một map
+      if (nowHere && typeof map === 'number' && map >= 0) applyMap(map);
+      refreshNameLabels();
       if (!versionOk) return;
+      if (mode === 'solo') {
+        // Đang chơi tạm với máy trong lúc chờ: có người vào thì chuyển ngay sang đấu người
+        mode = 'online';
+        leaveMenu();
+        restartGame();
+        document.body.requestPointerLock();
+      }
       setNetStatus(nowHere
         ? `Bạn là bên ${mySide}. Đã có 2 người chơi.`
         : `Bạn là bên ${mySide}. Đang chờ người thứ 2...`);
+      if (nowHere) {
+        setOnlineStatus(`Đã có 2 người chơi (bạn là bên ${mySide}). Bấm "Vào trận" để bắt đầu!`);
+        btnEnter.style.display = 'inline-block';
+        btnFallback.style.display = 'none';
+      } else {
+        setOnlineStatus(mySide
+          ? `Bạn là bên ${mySide === 'A' ? 'A (phải)' : 'B (trái)'}. Đang chờ người thứ 2 vào...`
+          : 'Đang kết nối máy chủ...');
+        btnEnter.style.display = 'none';
+      }
     });
 
     socket.on('peerLeft', () => {
@@ -1542,7 +2558,12 @@
         }
       }
       const who = d.victim === mySide ? 'player' : 'bot';
-      addSplatOnBody(who, new THREE.Vector3(d.pos[0], d.pos[1], d.pos[2]), d.typeIndex);
+      const typeIndex = POOP_TYPES[d.typeIndex] ? d.typeIndex : 0;
+      const crit = d.crit === true;
+      const dmg = typeof d.damage === 'number'
+        ? d.damage
+        : Math.round(typeOf(typeIndex).damage * (crit ? 1.5 : 1));
+      hitEffects(who, new THREE.Vector3(d.pos[0], d.pos[1], d.pos[2]), typeIndex, crit, dmg);
     });
 
     // Máu của hai bên do máy chủ giữ
@@ -1560,7 +2581,10 @@
 
     setInterval(() => {
       if (peerHere && socket.connected) {
-        socket.emit('state', { x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw, moving: lastMoving });
+        socket.emit('state', {
+          x: playerPos.x, y: playerPos.y, z: playerPos.z, yaw, moving: lastMoving,
+          charge: charging && held ? charge : 0,
+        });
       }
     }, 66);
 
@@ -1604,6 +2628,26 @@
       const item = { mesh, vel, owner: 'player' };
       thrown.push(item);
       if (peerHere) emitThrow(item);
+      // Tiếng vút + rung nhẹ + nghiêng người khi ném mạnh
+      const power = clamp((speed - MIN_THROW_SPEED) / (MAX_THROW_SPEED - MIN_THROW_SPEED), 0, 1);
+      sfxWhoosh(power);
+      if (power > 0.55) shake = Math.max(shake, 0.055 * power);
+    }
+
+    // Lực tác động lên cục đang bay mỗi bước: trọng lực + gió (map Sân thượng)
+    function flightForces(vel, dt) {
+      vel.y -= GRAVITY * dt;
+      vel.x += wind.x * dt;
+      vel.z += wind.z * dt;
+    }
+    // Chạm tường ngoài thì dừng lại ở tường
+    function flightWalls(p, vel) {
+      if (Math.abs(p.x) > LIMIT || Math.abs(p.z) > LIMIT) {
+        p.x = clamp(p.x, -LIMIT, LIMIT);
+        p.z = clamp(p.z, -LIMIT, LIMIT);
+        vel.x = 0;
+        vel.z = 0;
+      }
     }
 
     function updateThrown(dt) {
@@ -1615,17 +2659,13 @@
 
       for (let i = thrown.length - 1; i >= 0; i--) {
         const t = thrown[i];
-        t.vel.y -= GRAVITY * dt;
+        flightForces(t.vel, dt);
         t.mesh.position.addScaledVector(t.vel, dt);
 
-        // Đụng tường thì dừng lại ở tường
         const p = t.mesh.position;
-        if (Math.abs(p.x) > LIMIT || Math.abs(p.z) > LIMIT) {
-          p.x = clamp(p.x, -LIMIT, LIMIT);
-          p.z = clamp(p.z, -LIMIT, LIMIT);
-          t.vel.x = 0;
-          t.vel.z = 0;
-        }
+        flightWalls(p, t.vel);
+        // Map Phố chợ: đụng xe đẩy thì bị hất ngược lại, văng theo chiều xe
+        if (collideObstacles(p, t.vel)) sfxThud();
 
         // Online: cục mình ném thì bên kia tự báo trúng; ở đây chỉ kiểm tra cục của người kia bay tới
         if (!peerHere || t.owner === 'peer') {
@@ -1641,7 +2681,7 @@
         if (p.y <= 0) {
           p.y = 0;
           thrown.splice(i, 1);
-          landPoop(t.mesh);
+          landPoop(t.mesh, true);
         }
       }
     }
@@ -1663,6 +2703,15 @@
     landMarker.rotation.x = -Math.PI / 2;
     landMarker.visible = false;
     scene.add(landMarker);
+
+    // Vòng tròn dưới chân khi đang gồng ném: to dần và đổi màu theo lực nạp
+    const chargeRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.5, 0.62, 40),
+      new THREE.MeshBasicMaterial({ color: 0x22c55e, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide })
+    );
+    chargeRing.rotation.x = -Math.PI / 2;
+    chargeRing.visible = false;
+    scene.add(chargeRing);
 
     // Vận tốc ném = hướng ngắm * lực + đà của nhân vật (đang chạy hoặc đang nhảy lên/rơi xuống)
     // Điểm mà tâm màn hình đang trỏ tới (cách mắt 20 mét theo hướng ngắm)
@@ -1689,14 +2738,10 @@
       const step = 1 / 60;
 
       for (let i = 0; i < 900; i++) {
-        vel.y -= GRAVITY * step;
+        flightForces(vel, step);
         p.addScaledVector(vel, step);
-        if (Math.abs(p.x) > LIMIT || Math.abs(p.z) > LIMIT) {
-          p.x = clamp(p.x, -LIMIT, LIMIT);
-          p.z = clamp(p.z, -LIMIT, LIMIT);
-          vel.x = 0;
-          vel.z = 0;
-        }
+        flightWalls(p, vel);
+        collideObstacles(p, vel);
         if (p.y <= 0) {
           p.y = 0;
           pts.push(p.clone());
@@ -1721,9 +2766,14 @@
     function updateAimPreview() {
       if (charging && held) {
         previewThrow(speedFromCharge(charge));
+        chargeRing.visible = true;
+        chargeRing.position.set(playerPos.x, 0.03, playerPos.z);
+        chargeRing.scale.setScalar(0.8 + charge * 0.6);
+        chargeRing.material.color.setHSL(0.33 * (1 - charge), 1, 0.5);
       } else {
         trajLine.visible = false;
         landMarker.visible = false;
+        chargeRing.visible = false;
       }
     }
 
@@ -1733,20 +2783,44 @@
 
     function updatePlayer(dt) {
       const move = new THREE.Vector3();
-      if (keys.KeyW) move.add(flatForward());
-      if (keys.KeyS) move.sub(flatForward());
-      if (keys.KeyD) move.add(flatRight());
-      if (keys.KeyA) move.sub(flatRight());
+      // Không có chuột khóa (đang ở trang chủ / tạm dừng) thì không đi lại được
+      const canMove = playing && !gameOver && mode !== null;
+      if (canMove) {
+        if (keys.KeyW) move.add(flatForward());
+        if (keys.KeyS) move.sub(flatForward());
+        if (keys.KeyD) move.add(flatRight());
+        if (keys.KeyA) move.sub(flatRight());
+      }
 
-      const moving = move.lengthSq() > 0;
+      // Lách né (Shift): lao nhanh theo hướng đang bấm, để lại bóng mờ phía sau
+      if (dashTime > 0) {
+        dashTime = Math.max(0, dashTime - dt);
+        playerPos.addScaledVector(dashDir, DASH_SPEED * dt);
+        ghostTimer -= dt;
+        if (ghostTimer <= 0) { ghostTimer = 0.04; spawnGhost(playerPos, yaw + Math.PI); }
+      }
+      if (dashCd > 0) dashCd = Math.max(0, dashCd - dt);
+      if (stunPlayer > 0) stunPlayer = Math.max(0, stunPlayer - dt);
+      if (reactPlayer > 0) reactPlayer = Math.max(0, reactPlayer - dt);
+
+      // Map Bể bơi: đứng trong vùng nước thì đi chậm hơn và trượt thêm một đoạn
+      const onWet = MAPS[currentMapIndex].rule === 'pool' && inWetZone(playerPos.x, playerPos.z);
+      const speedMul = (stunPlayer > 0 ? 0.4 : 1) * (onWet ? 0.85 : 1);
+      const moving = move.lengthSq() > 0 || (mode === null && demoMoving);
       lastMoving = moving;
-      if (moving) {
-        move.normalize();
-        playerMomentum.copy(move).multiplyScalar(4);
-        move.multiplyScalar(4 * dt);
-        playerPos.add(move);
-      } else {
-        playerMomentum.set(0, 0, 0);
+      if (dashTime <= 0) {
+        if (move.lengthSq() > 0) {
+          move.normalize();
+          const target = move.multiplyScalar(4 * speedMul);
+          if (onWet) playerMomentum.lerp(target, Math.min(1, dt * 3));
+          else playerMomentum.copy(target);
+          playerPos.addScaledVector(playerMomentum, dt);
+        } else if (onWet && playerMomentum.lengthSq() > 0.01) {
+          playerPos.addScaledVector(playerMomentum, dt);
+          playerMomentum.multiplyScalar(Math.exp(-dt * 1.5));
+        } else {
+          playerMomentum.set(0, 0, 0);
+        }
       }
 
       // Nhảy và rơi: trọng lực kéo xuống, chạm đất thì dừng
@@ -1757,13 +2831,17 @@
         playerVelY = 0;
         onGround = true;
       }
-      playerPos.x = mySign > 0 ? clamp(playerPos.x, 0.4, LIMIT) : clamp(playerPos.x, -LIMIT, -0.4);
+      if (mode === null) playerPos.x = clamp(playerPos.x, 0.6, LIMIT);
+      else playerPos.x = mySign > 0 ? clamp(playerPos.x, 0.4, LIMIT) : clamp(playerPos.x, -LIMIT, -0.4);
       playerPos.z = clamp(playerPos.z, -LIMIT, LIMIT);
 
       // Nhân vật quay mặt theo hướng nhìn (mô hình hướng về +z nên cộng thêm PI)
+      const isCharging = charging && held && mode !== null;
       conan.mesh.position.copy(playerPos);
-      conan.mesh.rotation.y = yaw + Math.PI;
-      conan.mesh.visible = viewMode !== 0;
+      conan.mesh.position.y = playerPos.y - (isCharging ? charge * 0.08 : 0);   // gồng lực thì hạ trọng tâm
+      conan.mesh.rotation.y = (mode === null ? demoYaw : yaw) + Math.PI;
+      conan.mesh.rotation.x = reactPlayer > 0 ? -0.3 * (reactPlayer / 0.3) : (isCharging ? 0.12 * charge : 0);
+      conan.mesh.visible = viewMode !== 0 || mode === null;
 
       // Dáng đi: chân và tay đong đưa khi di chuyển, dần dừng lại khi đứng yên
       if (moving) walkT += dt * 9;
@@ -1774,19 +2852,127 @@
       rig.rightLeg.rotation.x = -s * 0.5;
       rig.leftArm.rotation.x = -s * 0.4;
 
-      // Tay phải: nếu đang cầm thì giơ ra phía trước, không thì đung đưa như bình thường
-      const rightTarget = (held || tool) ? -1.2 : -s * 0.4;
+      // Tay phải: cầm đồ thì giơ ra phía trước; đang gồng lực thì kéo sâu tay ra sau (chuẩn bị ném)
+      const holdingSomething = held || tool || (mode === null && demo.held);
+      const rightTarget = holdingSomething ? -1.2 - (isCharging ? charge * 1.15 : 0) : -s * 0.4;
       rig.rightArm.rotation.x += (rightTarget - rig.rightArm.rotation.x) * Math.min(1, dt * 10);
+    }
+
+    // ===== 12a. Trận demo tự động phía sau trang chủ (2 nhân vật tự ném nhau) =====
+    let demoWalkT = 0;
+    let demoYaw = 0;
+    let demoMoving = false;
+    const demo = { held: null, delay: 0, goal: null, wander: 0 };
+    let demoSpawnTimer = null;
+    demoSpawnTimer = setInterval(() => {
+      if (mode === null && poops.length + falling.length < 8) spawnPoop();
+    }, 2600);
+    spawnPoop();
+
+    function demoUpdate(dt) {
+      demoMoving = false;
+      if (mode !== null) return;
+      // Bên phải (nhân vật mà bạn sẽ điều khiển) tự nhặt và ném về phía đối thủ
+      if (demo.held) {
+        demo.delay -= dt;
+        if (demo.delay <= 0) {
+          const mesh = demo.held;
+          demo.held = null;
+          const start = new THREE.Vector3();
+          mesh.getWorldPosition(start);
+          scene.attach(mesh);
+          mesh.scale.setScalar(POOP_TYPES[mesh.userData.typeIndex].scale);
+          const goal = new THREE.Vector3(botPos.x + rand(-0.6, 0.6), 0.9 + rand(-0.2, 0.5), botPos.z + rand(-0.6, 0.6));
+          thrown.push({ mesh, vel: botThrowVelocity(start, goal), owner: 'player' });
+          sfxWhoosh(0.4);
+          demo.delay = 1.3;
+        }
+        demoYaw = Math.atan2(-(botPos.x - playerPos.x), -(botPos.z - playerPos.z));
+        return;
+      }
+      let best = null, bestD = Infinity;
+      for (const p of poops) {
+        if (p.position.x < 0.5) continue;
+        const d = Math.hypot(p.position.x - playerPos.x, p.position.z - playerPos.z);
+        if (d < bestD) { bestD = d; best = p; }
+      }
+      let tx, tz;
+      if (best) {
+        tx = best.position.x; tz = best.position.z;
+        if (bestD < 0.9) {
+          poops.splice(poops.indexOf(best), 1);
+          demo.held = best;
+          demo.delay = 0.7;
+          best.scale.setScalar(POOP_TYPES[best.userData.typeIndex].scale * 0.7);
+          rig.rightGrip.add(best);
+          best.position.set(0, 0, 0.04);
+          best.rotation.set(0.2, 0, 0);
+          return;
+        }
+      } else {
+        demo.wander -= dt;
+        if (demo.wander <= 0 || !demo.goal) {
+          demo.goal = new THREE.Vector3(rand(1.5, 7), 0, rand(-6, 6));
+          demo.wander = rand(1.5, 3);
+        }
+        tx = demo.goal.x; tz = demo.goal.z;
+      }
+      const dx = tx - playerPos.x, dz = tz - playerPos.z;
+      const d = Math.hypot(dx, dz);
+      if (d > 0.1) {
+        const st = Math.min(d, 2.4 * dt);
+        playerPos.x += (dx / d) * st;
+        playerPos.z += (dz / d) * st;
+        demoYaw = Math.atan2(-dx, -dz);
+        demoMoving = true;
+      }
+      playerPos.x = clamp(playerPos.x, 0.6, LIMIT);
+      playerPos.z = clamp(playerPos.z, -LIMIT, LIMIT);
+    }
+
+    // Tư thế khi thắng (vẫy tay, nhảy) / thua (gục xuống)
+    function updateEmotes(dt) {
+      if (!gameOver || emoteT <= 0) return;
+      emoteT = Math.max(0, emoteT - dt);
+      const t = emoteT;
+      if (emoteResult === 'win') {
+        conan.mesh.position.y = playerPos.y + Math.abs(Math.sin(t * 10)) * 0.22;
+        rig.rightArm.rotation.x = -2.7 + Math.sin(t * 18) * 0.35;
+        botConan.mesh.rotation.x = 0.5;
+      } else {
+        conan.mesh.rotation.x = 0.55;
+        rig.rightArm.rotation.x = 0.3;
+        botConan.mesh.position.y = botPos.y + Math.abs(Math.sin(t * 10)) * 0.22;
+        botRig.rightArm.rotation.x = -2.7 + Math.sin(t * 18) * 0.35;
+      }
+    }
+
+    // Vòng sao quay tròn trên đầu người bị choáng
+    function updateStars(dt) {
+      ['player', 'bot'].forEach((w) => {
+        const g = stars[w];
+        if (!g) return;
+        const st = w === 'player' ? stunPlayer : stunBot;
+        g.visible = st > 0;
+        if (g.visible) g.rotation.y += dt * 7;
+      });
     }
 
     const clock = new THREE.Clock();
     function animate() {
       requestAnimationFrame(animate);
-      const dt = Math.min(clock.getDelta(), 0.05);
-
+      const rdt = Math.min(clock.getDelta(), 0.05);
+      // Khựng hình khi trúng đòn: mọi thứ đứng yên ~50ms, riêng hiệu ứng vẫn chạy
+      let dt = rdt;
+      if (hitstop > 0) { hitstop = Math.max(0, hitstop - rdt); dt = 0; }
+      updateWind();
+      demoUpdate(dt);
       updatePlayer(dt);
       updateFalling(dt);
       updateThrown(dt);
+      updateTrails(rdt);
+      updateGhosts(rdt);
+      updateCarts();
       updateAimPreview();
       updateCamera();
       updateHeld();
@@ -1794,8 +2980,14 @@
       botUpdate(dt);
       netUpdate(dt);
       botAnimate(dt);
+      updateEmotes(dt);
       updateStatus();
       updateHint();
+      updateParticles(rdt);
+      updateAmbientFx(rdt);
+      updateDamageNumbers(rdt);
+      updateStars(rdt);
+      if (shake > 0.001) shake *= Math.exp(-rdt * 9); else shake = 0;
 
       renderer.render(scene, camera);
     }

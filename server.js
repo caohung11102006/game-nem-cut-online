@@ -11,10 +11,15 @@ const { Server } = require('socket.io');
 const PORT = process.env.PORT || 3000;
 const ROOM = 'main';
 const MAX_PLAYERS = 2;
-const GAME_VERSION = 2;               // phải trùng với GAME_VERSION trong game.html
-const DAMAGE = [10, 15, 18];          // cục nhỏ nhất, vừa, to nhất
+const GAME_VERSION = 4;               // phải trùng với GAME_VERSION trong game.html
+const MAP_COUNT = 6;                  // số map trong game.html (máy chủ chọn map ngẫu nhiên mỗi trận online)
+const DAMAGE = [10, 15, 18, 28];      // cục nhỏ, vừa, to, bóng nước tiếp tế
+const MAX_TYPE = 3;                   // loại vật phẩm lớn nhất (0..3)
 const TYPE_WEIGHTS = [50, 30, 20];
 const SPAWN_INTERVAL = 3000;
+const SUPPLY_INTERVAL = 15000;        // map Bể bơi: 15 giây thả 1 bóng nước tiếp tế
+const POOL_MAP = 3;                   // vị trí map Bể bơi trong danh sách MAPS của game.html
+const FORCE_MAP = process.env.FORCE_MAP !== undefined ? parseInt(process.env.FORCE_MAP, 10) : -1; // dùng khi test
 
 const app = express();
 // Không cho trình duyệt lưu đệm: tránh việc máy chơi vẫn chạy bản game.html cũ
@@ -28,8 +33,11 @@ const io = new Server(server, { cors: { origin: '*' } });
 
 let hp = { A: 200, B: 200 };
 const sideOf = new Map();   // socket.id -> 'A' | 'B'
+const names = { A: 'Người chơi', B: 'Người chơi' };   // tên hiển thị từng bên
 let spawnTimer = null;
+let supplyTimer = null;
 let poopSeq = 0;
+let currentMap = 0;                    // map của trận online hiện tại
 
 // Chỉ nhận số hợp lệ trong khoảng cho phép
 function num(v, min, max) {
@@ -71,7 +79,20 @@ function spawnBoth() {
   }
 }
 
-// Chỉ sinh cục cứt khi đủ hai người
+// Map Bể bơi: thả 1 bóng nước tiếp tế (loại 3) gần giữa sân, lệch sang một bên ngẫu nhiên
+function spawnSupply() {
+  const side = Math.random() < 0.5 ? 1 : -1;
+  io.to(ROOM).emit('spawn', {
+    id: 'p' + (++poopSeq),
+    typeIndex: 3,
+    params: randParams(),
+    x: side * rand(0.8, 3.0),
+    z: rand(-3, 3),
+    rot: Math.random() * Math.PI * 2,
+  });
+}
+
+// Chỉ sinh cục cứt khi đủ hai người; map Bể bơi thì thêm lịch thả bóng nước
 function updateSpawnTimer() {
   if (sideOf.size === 2 && !spawnTimer) {
     spawnTimer = setInterval(spawnBoth, SPAWN_INTERVAL);
@@ -79,6 +100,13 @@ function updateSpawnTimer() {
   } else if (sideOf.size < 2 && spawnTimer) {
     clearInterval(spawnTimer);
     spawnTimer = null;
+  }
+  const wantSupply = sideOf.size === 2 && currentMap === POOL_MAP;
+  if (wantSupply && !supplyTimer) {
+    supplyTimer = setInterval(spawnSupply, SUPPLY_INTERVAL);
+  } else if (!wantSupply && supplyTimer) {
+    clearInterval(supplyTimer);
+    supplyTimer = null;
   }
 }
 
@@ -93,16 +121,27 @@ io.on('connection', (socket) => {
   const side = used.includes('A') ? 'B' : 'A';
   socket.join(ROOM);
   sideOf.set(socket.id, side);
+  const rawName = socket.handshake && socket.handshake.auth && socket.handshake.auth.name;
+  names[side] = String(rawName || '').replace(/[<>]/g, '').trim().slice(0, 14) || 'Người chơi';
 
-  if (sideOf.size === 2) hp = { A: 200, B: 200 };
+  if (sideOf.size === 2) {
+    hp = { A: 200, B: 200 };
+    currentMap = FORCE_MAP >= 0 && FORCE_MAP < MAP_COUNT
+      ? FORCE_MAP
+      : Math.floor(Math.random() * MAP_COUNT);   // mỗi trận đủ 2 người bốc map ngẫu nhiên
+  }
 
-  socket.emit('welcome', { id: socket.id, side, gameVersion: GAME_VERSION });
+  const otherSide = side === 'A' ? 'B' : 'A';
+  socket.emit('welcome', {
+    id: socket.id, side, gameVersion: GAME_VERSION,
+    name: names[side], opponent: sideOf.size === 2 ? names[otherSide] : '',
+  });
   socket.to(ROOM).emit('peerJoined', { id: socket.id, side });
-  io.to(ROOM).emit('roomStatus', { count: sideOf.size });
+  io.to(ROOM).emit('roomStatus', { count: sideOf.size, map: sideOf.size === 2 ? currentMap : -1, names });
   io.to(ROOM).emit('hp', hp);
   updateSpawnTimer();
 
-  // Vị trí, hướng nhìn, độ cao (khi nhảy)
+  // Vị trí, hướng nhìn, độ cao (khi nhảy), mức gồng lực ném (để đối thủ thấy tay kéo ra sau)
   socket.on('state', (d) => {
     if (!d || typeof d !== 'object') return;
     socket.to(ROOM).emit('peerState', {
@@ -111,6 +150,7 @@ io.on('connection', (socket) => {
       z: num(d.z, -10, 10),
       yaw: num(d.yaw, -1000, 1000),
       moving: d.moving === true,
+      charge: num(d.charge, 0, 1),
     });
   });
 
@@ -141,7 +181,7 @@ io.on('connection', (socket) => {
     }
     socket.to(ROOM).emit('peerThrow', {
       id: String(d.id || '').slice(0, 40),
-      typeIndex: Math.floor(num(d.typeIndex, 0, 2)),
+      typeIndex: Math.floor(num(d.typeIndex, 0, MAX_TYPE)),
       params: p,
       start: vec3(d.start),
       vel: vec3(d.vel),
@@ -149,18 +189,22 @@ io.on('connection', (socket) => {
   });
 
   // Người bị trúng tự báo (bên đó biết chính xác vị trí của mình nên không bị trượt)
-  // Máy chủ tự suy ra người ném là bên còn lại.
+  // Máy chủ tự suy ra người ném là bên còn lại. Trúng đầu (crit) thì sát thương x1.5.
   socket.on('tookHit', (d) => {
     const victim = sideOf.get(socket.id);
     if (!victim || !d || typeof d !== 'object') return;
     const attacker = victim === 'A' ? 'B' : 'A';
-    const typeIndex = Math.floor(num(d.typeIndex, 0, 2));
-    hp[victim] = Math.max(0, hp[victim] - DAMAGE[typeIndex]);
+    const typeIndex = Math.floor(num(d.typeIndex, 0, MAX_TYPE));
+    const crit = d.crit === true;
+    const damage = Math.round(DAMAGE[typeIndex] * (crit ? 1.5 : 1));
+    hp[victim] = Math.max(0, hp[victim] - damage);
     io.to(ROOM).emit('hitFx', {
       victim,
       attacker,
       id: String(d.id || '').slice(0, 40),
       typeIndex,
+      crit,
+      damage,
       pos: vec3(d.pos),
     });
     io.to(ROOM).emit('hp', hp);
@@ -171,21 +215,27 @@ io.on('connection', (socket) => {
     const attacker = sideOf.get(socket.id);
     if (!attacker || !d || typeof d !== 'object') return;
     const victim = attacker === 'A' ? 'B' : 'A';
-    const typeIndex = Math.floor(num(d.typeIndex, 0, 2));
-    hp[victim] = Math.max(0, hp[victim] - DAMAGE[typeIndex]);
+    const typeIndex = Math.floor(num(d.typeIndex, 0, MAX_TYPE));
+    const damage = DAMAGE[typeIndex];
+    hp[victim] = Math.max(0, hp[victim] - damage);
     io.to(ROOM).emit('hitFx', {
       victim,
+      attacker,
       id: String(d.id || '').slice(0, 40),
       typeIndex,
+      crit: false,
+      damage,
       pos: vec3(d.pos),
     });
     io.to(ROOM).emit('hp', hp);
   });
 
   socket.on('disconnect', () => {
+    const goneSide = sideOf.get(socket.id);
     sideOf.delete(socket.id);
+    if (goneSide) names[goneSide] = 'Người chơi';
     io.to(ROOM).emit('peerLeft', { id: socket.id });
-    io.to(ROOM).emit('roomStatus', { count: sideOf.size });
+    io.to(ROOM).emit('roomStatus', { count: sideOf.size, names });
     updateSpawnTimer();
   });
 });
